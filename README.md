@@ -13,8 +13,8 @@
 | 项目版本 | `0.1.2` |
 | 运行环境 | Python `3.12+`；主要验证环境为 Windows x64 |
 | MCP SDK | 官方 Python SDK `mcp==2.3.0` |
-| 接入方式 | DSH 原生插件 / 本地 stdio + 单实例 Worker |
-| 软件测试 | Python 53 项、Node 11 项；[DSH 适配验证](docs/DSH_VALIDATION.md) |
+| 接入方式 | DSH 原生插件 / 通用 MCP stdio + 单实例 Worker |
+| 软件测试 | Python 53 项、Node 13 项；[DSH 适配验证](docs/DSH_VALIDATION.md) |
 | 真实 HCL 验收 | 尚未完成，兼容性保持 `unverified` |
 
 **演示后端只模拟配置状态。真实 HCL、协议与业务连通性必须有独立观测，不能由演示通过推断。**
@@ -162,12 +162,50 @@ $jobId = $result.id
 
 ## 接入 MCP 客户端
 
+Python 核心是独立的 MCP Server，DSH 原生插件只是其中一种接入入口。其他 AI Agent 可以按自身的 MCP 能力选择接入方式：
+
+| Agent 的能力 | 接入方式 | 当前状态 |
+|---|---|---|
+| 支持启动本地 MCP stdio 子进程 | 配置本项目的 `command`、`args`、`env` | 已提供标准 stdio 入口；各客户端仍需实际验证 |
+| 自研 Agent，能够集成 MCP Client | 通过 MCP Client 发现工具、转发调用并处理结果 | 可复用现有 Server，见下文调用约定 |
+| 只接受 HTTP URL，或运行在远端且不能启动本机进程 | 需要另行实现带认证和权限控制的 HTTP / Streamable HTTP 网关 | 当前未提供，不能直接填写一个 URL 使用 |
+
+### 从源码环境生成配置
+
+完成上文安装、初始化和实验登记后，在项目根目录执行：
+
 ```powershell
 .\.venv\Scripts\python.exe -m hcl_mcp --home .hcl-mcp\local mcp-config
 ```
 
-复制输出到支持 stdio 的客户端。配置包含当前项目 Python 的绝对路径，避免依赖 PATH。
+输出是带 `mcpServers.hcl` 的 JSON 示例。客户端若使用其他 JSON 结构、TOML 或表单，按其要求填入相同的 `command`、`args` 和 `env`，不要直接覆盖已有客户端配置。
+配置包含当前 Python 和状态目录的绝对路径，避免依赖 PATH；项目移动或解释器更换后应重新生成。
 服务启动命令相当于 `python -m hcl_mcp --home <绝对状态目录> server`。
+客户端负责启动这个子进程并通过 stdin/stdout 通信，当前服务没有浏览器访问地址。
+
+### 复用 DSH 已安装的运行时
+
+已经通过 DSH 安装 `dsh-hcl-mcp` 的用户，无需再克隆一份源码。在**安装该插件的 profile 目录**中执行：
+
+```powershell
+$runtime = pnpm exec hcl-mcp-dsh --prepare | ConvertFrom-Json
+
+& $runtime.pythonExecutable -I -m hcl_mcp `
+  --home $runtime.stateDir `
+  mcp-config
+```
+
+`--prepare` 会准备运行时和状态，返回实际的 `pythonExecutable`、`stateDir` 与版本；将随后生成的配置填入其他支持 stdio 的 Agent。
+该命令不会自动读取 DSH 设置界面中的自定义项。如果 DSH 设置了自定义解释器、状态目录、运行时目录或工程根目录，需在 `--prepare` 前分别传入对应的 `--python`、`--state-dir`、`--runtime-dir`、`--project-root`，保持一致。
+默认状态目录为 `%LOCALAPPDATA%\HclMcp\dsh`；状态与运行时目录均须位于插件安装目录之外。详细设置见 [DSH 安装指南](docs/DSH.md)。
+
+### 连接验证与自研 Agent
+
+连接后先发现工具，应有 16 个原始名称以 `hcl_` 开头的工具；客户端可能额外添加自己的命名空间，调用时以实际发现的名称为准。
+先调用 `hcl_inspect_environment` 核对 Worker 版本为 `0.1.2`，再调用 `hcl_list_projects`、`hcl_get_topology` 做只读检查。
+直接使用 Python 配置连接时，不经过 DSH 启动器的 Worker 版本检查；若仍连到旧 Worker，待已有任务结束后，用同一状态目录的本地 CLI 执行 `stop`，再重连。
+
+自研 Agent 的 MCP Client 需要完成初始化、`tools/list` 工具发现、将工具 schema 转成模型支持的工具定义，以及将模型调用桥接到 `tools/call` 并回传结果。保留工具的输入结构、结构化结果和错误状态。
 
 工具均采用嵌套 `params` 对象，例如：
 
@@ -176,7 +214,16 @@ $jobId = $result.id
 ```
 
 创建计划时 `params` 就是 `examples/intent.yaml` 对应的对象，不再嵌套一层 `intent`。
-工具清单和调用顺序见 [MCP 接口说明](docs/MCP_API.md)。
+提交执行后按返回的 `job_id` 查询任务，不要把一次工具请求结束理解为设备变更已经完成。工具清单、字段和调用顺序见 [MCP 接口说明](docs/MCP_API.md)。
+
+### 多 Agent 使用同一实验
+
+- 管理同一批设备时，统一使用**相同版本、同一绝对状态目录和同一份实验登记 / `lab_id`**。DSH 的 `stateDir` 对应 Python CLI 的 `--home`；不同状态目录之间不会协调设备锁，同一设备也不应重复登记成多个实验来并发操作。
+- 共享目录可以复用 Worker、计划、任务与实验锁，但属于同一本地用户的状态，不能据此提供多用户权限隔离。
+- 实验登记、设备凭据和 `grant` 授权仍在可信本地 CLI 完成。Agent 只能使用已审阅计划的授权；切换 Agent 不会增加权限。
+- 同一次提交保留原幂等键和 `job_id`。出现超时或 `needs_attention` 时先查回执与实际状态，不要换 Agent、换幂等键或换状态目录重发。
+
+按步骤操作的说明见 [使用者指南：其他 AI Agent 接入](README_USER.md#64-接入其他-ai-agent)。
 
 ### 工具清单
 

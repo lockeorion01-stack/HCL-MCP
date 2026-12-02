@@ -237,6 +237,47 @@ Get-Content -LiteralPath $report.markdown_path -Encoding UTF8
 
 完整字段见 [MCP 接口说明](docs/MCP_API.md)。通常让客户端根据工具 schema 填参即可。
 
+### 6.4 接入其他 AI Agent
+
+HCL-MCP 不依赖特定模型或 DSH。先确认目标 Agent 支持**本地 MCP stdio**：它需要能启动本机程序，并通过该程序的标准输入和输出调用工具。
+
+如果按源码方式安装，直接使用 6.1 生成的配置。若已经通过 DSH 安装插件，可以复用 DSH 准备好的 Python 和实验数据，无需再装一份源码。在**安装该插件的 profile 目录**中运行：
+
+```powershell
+$runtime = pnpm exec hcl-mcp-dsh --prepare | ConvertFrom-Json
+
+& $runtime.pythonExecutable -I -m hcl_mcp `
+  --home $runtime.stateDir `
+  mcp-config
+```
+
+`--prepare` 会准备运行时和状态，再输出实际路径及版本。它不会自动读取 DSH 设置界面的自定义项；如果你改过解释器、状态目录、运行时目录或工程根目录，需要在 `--prepare` 前分别传入相同的 `--python`、`--state-dir`、`--runtime-dir`、`--project-root`。具体含义见 [DSH 设置说明](docs/DSH.md#4-插件配置)。
+
+将生成的配置加入目标 Agent 的 MCP 设置：
+
+- 接受 `mcpServers` JSON 的客户端，可合并输出中的 `hcl` 项，保留已有服务。
+- 使用其他 JSON 结构、TOML 或表单的客户端，分别填写输出中的 `command`、`args`、`env`；不要把整段 JSON 直接当成通用导入文件。
+- `command` 是实际 Python 路径，`args` 中的 `--home` 是实际状态目录；它们不是 HTTP URL。解释器或目录变动后重新生成配置。
+
+连接后先让 Agent 发现工具，并调用 `hcl_inspect_environment`、`hcl_list_projects` 做只读检查。应能发现 16 个原始名称以 `hcl_` 开头的工具，Worker 版本应为 `0.1.2`；客户端添加前缀时，以实际工具列表为准。不同 Agent 的兼容性仍需各自验证。
+
+直接通过 Python 连接不会经过 DSH 启动器的 Worker 版本检查。若发现旧 Worker，先等已有任务结束，再用同一状态目录的本地 CLI 执行 `stop` 后重连。DSH 用户可运行 `pnpm exec hcl-mcp-dsh --cli stop`，自定义目录和解释器仍需传入相同设置。
+
+### 6.5 自研 Agent 或只支持 HTTP 的平台
+
+自研 Agent 需要接入 MCP Client：先初始化连接、读取 `tools/list`，将工具 schema 提供给模型，再把模型选中的工具与参数转发到 `tools/call`，最后把调用结果交回模型。保留 6.3 中的嵌套 `params`、结构化结果和错误状态；执行工具返回 `job_id` 后继续查询任务状态。
+
+如果平台只接受一个 HTTP URL，或者 Agent 运行在无法启动本机程序的远端环境，**当前版本不能直接接入**。仓库尚未提供 HTTP / Streamable HTTP 监听入口，需要另行实现带身份认证和权限控制的网关。当前配置中的 Python 路径只能由能访问该路径的本地进程使用。
+
+### 6.6 多个 Agent 共用实验时
+
+多个客户端可以连接同一个本地 Worker，但请遵循以下约定：
+
+- 同一批设备统一使用相同应用版本、同一绝对状态目录和同一份实验登记 / `lab_id`。DSH 的 `stateDir` 就是 CLI 的 `--home`；目录不同，计划和任务不可共享，设备锁也不会跨目录协调。不要把同一设备重复登记成多个实验并发操作。
+- 状态目录属于同一本地用户，不提供多个用户之间的权限隔离。演示与真实实验可以分目录，但同一真实设备应只有一份协调状态。
+- 实验登记、凭据保存和授权继续在可信本地 CLI 完成。无论由哪个 Agent 执行，都必须使用已审阅的准确计划和对应 `grant`。
+- 一次提交使用稳定的幂等键，并记录返回的 `job_id`。换 Agent 查询任务时，沿用这些标识；超时或 `needs_attention` 时先读取回执和证据，不要换键重新执行。
+
 ## 7. 接入自己的 HCL 实验
 
 建议为真实设备使用单独的状态目录。以下操作是联调步骤，**不是已通过验证的 HCL 版本兼容承诺**。
