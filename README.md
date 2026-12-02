@@ -6,11 +6,11 @@
 
 **第一次使用请先阅读 [使用者指南](README_USER.md)**：按实际操作顺序介绍安装、演示、计划执行、MCP 接入、真实设备联调和常见问题。
 
-**DSH 用户请使用 [原生插件安装指南](docs/DSH.md)**。0.1.1 已增加 GitHub 插件入口和按需准备 Python 的启动器；已验证 DeepSeek Harness 0.2.2-rc.5。
+**DSH 用户请使用 [原生插件安装指南](docs/DSH.md)**。0.1.2 已增加 GitHub 插件入口和按需准备 Python 的启动器；已验证 DeepSeek Harness 0.2.2-rc.5。
 
 | 项目 | 当前版本/范围 |
 |---|---|
-| 项目版本 | `0.1.1` |
+| 项目版本 | `0.1.2` |
 | 运行环境 | Python `3.12+`；主要验证环境为 Windows x64 |
 | MCP SDK | 官方 Python SDK `mcp==2.3.0` |
 | 接入方式 | DSH 原生插件 / 本地 stdio + 单实例 Worker |
@@ -72,10 +72,10 @@ flowchart TD
 在 DSH 的 GitHub 插件安装入口使用：
 
 ```text
-https://github.com/lockeorion01-stack/HCL-MCP.git#v0.1.1
+https://github.com/lockeorion01-stack/HCL-MCP.git#v0.1.2
 ```
 
-包名应为 `dsh-hcl-mcp`，版本为 `0.1.1`。首次启用时自动准备托管 Python、登记配置模拟实验并注册 16 个工具；不会自动授权或执行设备变更。
+包名应为 `dsh-hcl-mcp`，版本为 `0.1.2`。首次启用时自动准备托管 Python、登记配置模拟实验并注册 16 个工具；不会自动授权或执行设备变更。
 旧的 `HCL-MCP.git 0.0.0` 条目应更新到新版本。详情、配置和本地授权方式见 [DSH 安装指南](docs/DSH.md)。
 
 ### 源码与通用 MCP 客户端

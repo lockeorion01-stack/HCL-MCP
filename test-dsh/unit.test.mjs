@@ -6,7 +6,7 @@ import test from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import { normalizeOptions, PACKAGE_ROOT, within } from '../dsh/options.mjs'
 import { parseArguments } from '../dsh/launcher.mjs'
-import { fingerprint, packageInfo, verifyArchive } from '../dsh/runtime.mjs'
+import { assertUvVersion, fingerprint, packageInfo, verifyArchive } from '../dsh/runtime.mjs'
 import { run } from '../dsh/process.mjs'
 import { withMutex } from '../dsh/lock.mjs'
 
@@ -74,6 +74,27 @@ test('wrong runtime archive is never accepted', async () => {
   await assert.rejects(verifyArchive(file), /UV_CHECKSUM_MISMATCH/)
 })
 
+test('official uv build metadata is accepted but another semver is rejected', () => {
+  for (const value of ['uv 0.13.12', 'uv 0.13.12 (093e301bd 2026-12-01 x86_64-pc-windows-msvc)\r\n']) {
+    assert.doesNotThrow(() => assertUvVersion(value))
+  }
+  for (const value of ['uv 0.13.120', 'uv 0.13.13 (build)', 'uv 0.13.12\nunexpected', 'different 0.13.12']) {
+    assert.throws(() => assertUvVersion(value), /UV_VERSION_MISMATCH/)
+  }
+})
+
+test('runtime fingerprint treats Windows Git CRLF and package LF as identical', async () => {
+  const roots = await Promise.all([0, 1].map(() => mkdtemp(join(tmpdir(), 'hcl-eol-'))))
+  for (const [index, root] of roots.entries()) {
+    await mkdir(join(root, 'src', 'hcl_mcp'), {recursive: true})
+    const newline = index ? '\r\n' : '\n'
+    for (const file of ['pyproject.toml', 'uv.lock', 'src/hcl_mcp/a.py']) {
+      await writeFile(join(root, file), ['first', 'second', ''].join(newline))
+    }
+  }
+  assert.equal(await fingerprint(roots[0]), await fingerprint(roots[1]))
+})
+
 test('subprocess arguments are literal; unicode stdout is preserved', async () => {
   const argument = '中文 path;$(not-a-command)'
   const result = await run(process.execPath, ['-e', 'process.stdout.write(process.argv[1])', argument])
@@ -93,7 +114,7 @@ test('launcher help does not bootstrap; invalid options produce no protocol stdo
   await assert.rejects(run(process.execPath, [launcher, '--unexpected']), /UNKNOWN_OPTION/)
 })
 
-test('Windows bootstrap mutex serializes concurrent setup and releases after failure', async () => {
+test('Windows bootstrap mutex serializes concurrent setup and releases after failure', {skip: process.platform !== 'win32'}, async () => {
   const key = 'hcl-unit-' + crypto.randomUUID()
   let active = 0, maximum = 0
   await Promise.all([0, 1].map(() => withMutex(key, async () => {

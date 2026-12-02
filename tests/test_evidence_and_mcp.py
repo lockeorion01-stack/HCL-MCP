@@ -82,6 +82,6 @@ def test_real_stdio_and_shared_worker(service, tmp_path):
 
     try:
         asyncio.run(scenario())
-        assert WorkerClient(settings).call("hcl_inspect_environment")["version"] == "0.1.1"
+        assert WorkerClient(settings).call("hcl_inspect_environment")["version"] == "0.1.2"
     finally:
         WorkerClient(settings).stop()

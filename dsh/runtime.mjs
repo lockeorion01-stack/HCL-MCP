@@ -25,16 +25,16 @@ export async function packageInfo(root = PACKAGE_ROOT) {
 }
 
 export async function fingerprint(root = PACKAGE_ROOT) {
-  const hash = createHash('sha256').update('hcl-dsh-runtime-v1\n')
+  const hash = createHash('sha256').update('hcl-dsh-runtime-v2\n')
   for (const filename of ['pyproject.toml', 'uv.lock']) {
-    hash.update(filename).update(await readFile(join(root, filename)))
+    hash.update(filename).update((await readFile(join(root, filename), 'utf8')).replaceAll('\r\n', '\n'))
   }
   async function walk(directory, prefix) {
     for (const item of (await readdir(directory, {withFileTypes: true})).sort((a, b) => a.name.localeCompare(b.name))) {
       if (item.name === '__pycache__') continue
       if (item.isSymbolicLink()) throw Error('PACKAGE_SYMLINK: Python source must be regular files')
       if (item.isDirectory()) await walk(join(directory, item.name), prefix + item.name + '/')
-      else if (item.name.endsWith('.py')) hash.update(prefix + item.name).update(await readFile(join(directory, item.name)))
+      else if (item.name.endsWith('.py')) hash.update(prefix + item.name).update((await readFile(join(directory, item.name), 'utf8')).replaceAll('\r\n', '\n'))
     }
   }
   await walk(join(root, 'src', 'hcl_mcp'), 'src/hcl_mcp/')
@@ -46,12 +46,17 @@ export async function verifyArchive(filename) {
   if (actual !== UV_SHA256) throw Error('UV_CHECKSUM_MISMATCH: runtime archive rejected')
 }
 
+export function assertUvVersion(output) {
+  // Official uv builds include commit/date/target metadata after the semver.
+  if (!/^uv 0\.13\.12(?:[ \t]+\([^\r\n]*\))?$/.test(output.trim())) throw Error('UV_VERSION_MISMATCH')
+}
+
 async function ensureUv(options, {signal, log}) {
   const toolRoot = join(options.runtimeDir, 'tools', `uv-${UV_VERSION}`)
   const binary = join(toolRoot, 'uv.exe')
   if (await exists(binary)) {
     const found = await run(binary, ['--version'], {signal, timeout: 10000})
-    if (found.stdout.trim() !== `uv ${UV_VERSION}`) throw Error('UV_VERSION_MISMATCH')
+    assertUvVersion(found.stdout)
     return binary
   }
   await mkdir(toolRoot, {recursive: true})

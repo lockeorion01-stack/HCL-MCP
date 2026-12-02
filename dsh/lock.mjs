@@ -3,6 +3,7 @@ import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 export async function withMutex(key, action, {signal, platform = process.platform} = {}) {
+  if (signal?.aborted) throw Error('CANCELLED')
   // Automatic installation is Windows-only. Custom Python on other platforms uses Python file locks.
   if (platform !== 'win32') return action(signal)
   const name = 'Local\\HclMcp-' + createHash('sha256').update(key).digest('hex').slice(0, 32)

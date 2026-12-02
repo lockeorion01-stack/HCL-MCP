@@ -1,6 +1,6 @@
 # 在 DeepSeek Harness 中安装 HCL-MCP
 
-适用版本：**HCL-MCP 0.1.1**。已验证宿主：**DeepSeek Harness 0.2.2-rc.5，Windows x64**。
+适用版本：**HCL-MCP 0.1.2**。已验证宿主：**DeepSeek Harness 0.2.2-rc.5，Windows x64**。
 
 本版本增加了 DSH 原生包入口、安装补丁和 Python 启动器。可以从 DSH 的 GitHub 插件安装入口使用，不再只是一个被 pnpm 下载的 Python 源码目录。
 
@@ -11,7 +11,7 @@
 在 DSH 的插件安装入口使用这个固定版本地址：
 
 ```text
-https://github.com/lockeorion01-stack/HCL-MCP.git#v0.1.1
+https://github.com/lockeorion01-stack/HCL-MCP.git#v0.1.2
 ```
 
 也可使用主分支地址，但安装器可能将它锁定到某个提交，后续需要显式更新：
@@ -22,7 +22,7 @@ https://github.com/lockeorion01-stack/HCL-MCP.git
 
 如果之前的日志显示 `HCL-MCP.git 0.0.0`，该条目来自没有 DSH 包入口的旧提交。请在实际使用的 profile 中移除或更新旧条目，再安装上面的新版本；不要删除整个 profile 或本地实验数据。
 
-新安装包的包名是 **`dsh-hcl-mcp`**，版本是 **`0.1.1`**。不满足 `0.2.2-rc.5` 的宿主会被兼容性声明阻止；不要用版本豁免冒充验证通过。
+新安装包的包名是 **`dsh-hcl-mcp`**，版本是 **`0.1.2`**。不满足 `0.2.2-rc.5` 的宿主会被兼容性声明阻止；不要用版本豁免冒充验证通过。
 
 如果你之前手动配置过 `serverName: hcl` 的 MCP 客户端，请先停用旧实例，或者给新插件设置不同的 `serverName`，避免重复注册同一工具命名空间。
 
@@ -55,9 +55,9 @@ https://github.com/lockeorion01-stack/HCL-MCP.git
 
 | 看到的结果 | 说明 |
 |---|---|
-| pnpm 显示 `dsh-hcl-mcp 0.1.1` | npm 包已安装 |
+| pnpm 显示 `dsh-hcl-mcp 0.1.2` | npm 包已安装 |
 | `[hcl-mcp] Python runtime ready` | 本次已准备并验证托管 Python 环境；缓存命中时不必再次出现此行 |
-| `[hcl-mcp] Starting MCP stdio; core 0.1.1` | 开始启动协议服务 |
+| `[hcl-mcp] Starting MCP stdio; core 0.1.2` | 开始启动协议服务 |
 | DSH 工具列表出现 `mcp__hcl__hcl_...` | 该命名空间的工具已注册；仍需调用检查结果 |
 | 调用 `mcp__hcl__hcl_inspect_environment` 成功 | Python 服务与 DSH 工具调用链可用 |
 
@@ -96,7 +96,7 @@ toolCallTimeoutMs: 180000
 | 字段 | 说明 |
 |---|---|
 | `serverName` | 1–32 位字母、数字、下划线或连字符，默认 `hcl` |
-| `pythonExecutable` | 可选，已安装本项目 **0.1.1** 的解释器绝对路径；填写后不向该解释器自动安装依赖 |
+| `pythonExecutable` | 可选，已安装本项目 **0.1.2** 的解释器绝对路径；填写后不向该解释器自动安装依赖 |
 | `stateDir` | 状态目录绝对路径，空值使用默认目录 |
 | `runtimeDir` | 托管环境缓存绝对路径，空值使用默认目录 |
 | `projectRoots` | 新状态的工程授权目录绝对路径列表；启用演示时另包含本地演示目录 |
@@ -150,7 +150,7 @@ pnpm exec hcl-mcp-dsh --cli register 'D:\HCL-Labs\campus.lab.yaml'
 
 | 问题 | 处理方式 |
 |---|---|
-| 仍显示 `0.0.0` | 核对安装来源是否仍锁定旧提交 `6e7f3ca...`，更新到 `v0.1.1` |
+| 仍显示 `0.0.0` | 核对安装来源是否仍锁定旧提交 `6e7f3ca...`，更新到 `v0.1.2` |
 | pnpm 已完成但没有工具 | 核对包版本、bundle 是否在当前 profile 启用，再检查 Python 准备与握手日志 |
 | 下载慢或超时 | 安装包下载与 Python 准备是两个阶段；按具体失败阶段排查网络，避免误判为工具已注册 |
 | `UV_CHECKSUM_MISMATCH` | 归档未通过完整性检查，不会执行；检查网络/代理并重新准备 |
