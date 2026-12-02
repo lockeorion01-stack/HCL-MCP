@@ -1,0 +1,366 @@
+# Maintained summaries and examples. Sources identify the documented platform and release.
+catalog_version: "1.0"
+sources:
+  cli:
+    title: H3C CLI 命令
+    scope: S5830V2 / S5820V2 Release 2422P01
+    url: https://www.h3c.com/cn/d_202205/1610581_30005_0.htm
+  system:
+    title: H3C 设备管理命令
+    scope: S5830V2 / S5820V2 Release 2422P01
+    url: https://www.h3c.com/cn/d_202205/1610590_30005_0.htm
+  config:
+    title: H3C 配置文件管理命令
+    scope: S5830V2 / S5820V2 Release 2422P01
+    url: https://www.h3c.com/cn/d_202205/1610586_30005_0.htm
+  vlan:
+    title: H3C VLAN 命令
+    scope: S5830V2 / S5820V2 Release 2108
+    url: https://www.h3c.com/cn/d_201206/747158_30005_0.htm
+  ethernet:
+    title: H3C 以太网接口命令
+    scope: S5830V2 / S5820V2 Release 2422P01
+    url: https://www.h3c.com/cn/d_202205/1610599_30005_0.htm
+  ipv4:
+    title: H3C IP 地址命令
+    scope: S5830V2 / S5820V2 Release 2422P01
+    url: https://www.h3c.com/cn/d_202205/1610618_30005_0.htm
+  static_route:
+    title: H3C 静态路由命令
+    scope: S5830V2 / S5820V2 Release 2108
+    url: https://www.h3c.com/cn/d_201206/747170_30005_0.htm
+  route_table:
+    title: H3C IP 路由基础命令
+    scope: S5830V2 / S5820V2 Release 2422P01
+    url: https://www.h3c.com/cn/d_202205/1610633_30005_0.htm
+  ospf:
+    title: H3C OSPF 命令
+    scope: S5830V2 / S5820V2 Release 2108
+    url: https://www.h3c.com/cn/d_201206/747172_30005_0.htm
+  diagnostics:
+    title: H3C 系统维护与调试命令
+    scope: S5830V2 / S5820V2 Release 2422P01
+    url: https://www.h3c.com/cn/d_202205/1610720_30005_0.htm
+  aggregation:
+    title: H3C 以太网链路聚合命令
+    scope: S5830V2 / S5820V2 Release 243x
+    url: https://www.h3c.com/cn/d_202205/1610776_30005_0.htm
+  spanning_tree:
+    title: H3C 生成树命令
+    scope: S5830V2 / S5820V2 Release 243x
+    url: https://www.h3c.com/cn/d_202205/1610778_30005_0.htm
+  dhcp:
+    title: H3C DHCP 命令
+    scope: MSR 系列 Comware 7 Release R0615
+    url: https://www.h3c.com/en/Support/Resource_Center/EN/Home/Routers/00-Public/Reference_Guides/Command_References/H3C_MSR_Comware_7_CR-R0615/07/202210/1709600_294551_0.htm
+  rip:
+    title: H3C RIP 命令
+    scope: S5830V2 / S5820V2 Release 2422P01
+    url: https://www.h3c.com/cn/d_202205/1610635_30005_0.htm
+  lldp:
+    title: H3C LLDP 命令
+    scope: S5830V2 / S5820V2 Release 2422P01
+    url: https://www.h3c.com/cn/d_202205/1610612_30005_0.htm
+  vrrp:
+    title: H3C VRRP 命令
+    scope: S5830V2 / S5820V2 Release 2422P01
+    url: https://www.h3c.com/cn/d_202205/1610714_30005_0.htm
+  acl:
+    title: H3C ACL 命令
+    scope: MSR 系列 Comware 7 Release R0615
+    url: https://www.h3c.com/en/Support/Resource_Center/EN/Home/Routers/00-Public/Reference_Guides/Command_References/H3C_MSR_Comware_7_CR-R0615/11/202210/1709612_294551_0.htm
+  nat:
+    title: H3C MSR 路由器 NAT 典型配置
+    scope: MSR 系列 Comware 7
+    url: https://www.h3c.com/en/d_202408/2256176_294551_0.htm
+entries:
+  - id: vlan
+    title: 创建和命名 VLAN
+    summary: 创建二层广播域并为其分配可读名称。
+    automation: plan_template
+    keywords: [vlan, vlans, 交换机划分, 虚拟局域网, 创建vlan, 划分vlan, vlan名称, display vlan]
+    commands:
+      - {view: 系统视图, syntax: "vlan <vlan-id>"}
+      - {view: VLAN 视图, syntax: "name <名称>"}
+    example: [system-view, vlan 20, name teaching, quit]
+    verification: [display vlan 20]
+    notes: [VLAN ID 为 1–4094。插件拒绝删除 VLAN 1。]
+    intent_fields: ["devices[].vlans"]
+    sources: [vlan]
+  - id: access
+    title: Access 接入口
+    summary: 将连接终端的二层接口加入一个 VLAN。
+    automation: plan_template
+    keywords: [access, access port, access vlan, port access vlan, port link-type access, 接入口, 接入端口, 接入链路, 终端口]
+    commands:
+      - {view: 二层以太网接口视图, syntax: port link-type access}
+      - {view: 二层以太网接口视图, syntax: "port access vlan <vlan-id>"}
+    prerequisites: [接口处于二层模式。目标 VLAN 已存在，或已列入同一份意图。]
+    example: [system-view, interface GigabitEthernet1/0/1, port link-type access, port access vlan 20, quit]
+    verification: [display vlan 20]
+    intent_fields: ["devices[].ports[].mode", "devices[].ports[].vlan"]
+    sources: [vlan]
+  - id: trunk
+    title: Trunk 端口放行 VLAN
+    summary: 在交换机互联端口传送多个 VLAN。
+    automation: plan_template
+    keywords: [trunk, trunk port, trunk vlan, port trunk permit vlan, undo port trunk permit vlan, port link-type trunk, 干道, 中继口, 多个vlan, 放行vlan, 交换机互联]
+    commands:
+      - {view: 二层以太网接口视图, syntax: port link-type trunk}
+      - {view: 二层以太网接口视图, syntax: "port trunk permit vlan <vlan-id-list>"}
+    prerequisites: [目标 VLAN 已创建。核对链路两端的 VLAN 列表和 PVID。]
+    example: [system-view, interface GigabitEthernet1/0/2, port link-type trunk, port trunk permit vlan 20 30, quit]
+    verification: [display port trunk]
+    notes:
+      - CLI 多次执行 permit 会累加放行项。意图中的 allowed_vlans 表示计划期望的完整集合。
+      - Release 2108 的单条命令最多容纳 10 个单项或范围。计划将 VLAN 逐个列在一条命令里，实际下发前要核对镜像的列表长度限制。
+    intent_fields: ["devices[].ports[].mode", "devices[].ports[].allowed_vlans"]
+    sources: [vlan]
+  - id: ipv4
+    title: 接口主 IPv4 地址
+    summary: 为已存在的三层接口设置一个主 IPv4 地址。
+    automation: plan_template
+    keywords: [ipv4, ip address, undo ip address, display ip interface brief, 主ip, 接口地址, 接口ip, 子网掩码, 三层地址, ip地址]
+    commands:
+      - {view: 三层接口视图, syntax: "ip address <IPv4地址> <子网掩码>"}
+    prerequisites: [目标必须是已登记的三层接口。开通 VLAN 接口和切换以太网端口工作模式需单独处理。]
+    example: [system-view, interface GigabitEthernet0/0, ip address 10.20.0.1 255.255.255.0, quit]
+    verification: [display ip interface brief]
+    notes: [意图以 CIDR 格式填写地址。模板仅管理单一主 IPv4 地址。]
+    intent_fields: ["devices[].addresses[].interface", "devices[].addresses[].cidr"]
+    sources: [ipv4, ethernet]
+  - id: static_route
+    title: IPv4 静态路由与默认路由
+    summary: 指定到目标网络的单个 IPv4 下一跳，默认路由使用 0.0.0.0/0。
+    automation: plan_template
+    keywords: [static route, default route, ip route-static, undo ip route-static, display ip routing-table, 静态路由, 缺省路由, 默认路由, 下一跳, 路由表]
+    commands:
+      - {view: 系统视图, syntax: "ip route-static <目的网段> <掩码> <下一跳> [ preference <优先级> ]"}
+    prerequisites: [核对下一跳可达并确认目标属于本实验。]
+    example: [system-view, ip route-static 10.30.0.0 255.255.255.0 10.20.0.254]
+    verification: [display ip routing-table]
+    notes: [模板的默认 preference 为 60。多下一跳、出接口形式和 VPN 实例需按镜像另查。]
+    intent_fields: ["devices[].routes[].network", "devices[].routes[].next_hop", "devices[].routes[].preference"]
+    sources: [static_route, route_table]
+  - id: ospf
+    title: 新建 IPv4 OSPF 进程
+    summary: 为新的 OSPF 进程指定 Router ID，按接口 IP 所在网段匹配启用 OSPF 的接口。
+    automation: plan_template
+    keywords: [ospf, ospf v2, ospfv2, ospf area, router-id, 反掩码, 通配掩码, 骨干区域, 开放最短路径优先, 动态路由]
+    commands:
+      - {view: 系统视图, syntax: "ospf <进程号> router-id <IPv4地址>"}
+      - {view: OSPF 进程视图, syntax: "area <区域ID>"}
+      - {view: OSPF 区域视图, syntax: "network <网络地址> <通配掩码>"}
+    prerequisites: [使用未配置的进程号和唯一的 Router ID。互联接口已具备地址，链路两端区域参数应匹配。]
+    example: [system-view, ospf 10 router-id 10.255.0.1, area 0, network 10.20.0.0 0.0.0.255, quit, quit]
+    verification: [display ospf peer, display ip routing-table]
+    notes: [模板仅生成新进程的配置。填写 network 意图时使用 CIDR，编译器会转换成通配掩码。]
+    intent_fields: ["devices[].ospf.process", "devices[].ospf.router_id", "devices[].ospf.networks"]
+    sources: [ospf, route_table]
+  - id: cli_views
+    title: Comware 命令行视图和本地帮助
+    summary: 从用户视图进入系统视图，按层级进入接口等子视图，用问号确认当前镜像支持的命令。
+    automation: reference_only
+    keywords: [system-view, quit, return, cli view, cli help, 用户视图, 系统视图, 接口视图, 命令视图, 命令帮助, 问号, 命令补全]
+    commands:
+      - {view: 用户视图, syntax: system-view}
+      - {view: 系统视图及子视图, syntax: quit}
+      - {view: 系统视图及子视图, syntax: return}
+      - {view: 当前 CLI 视图, syntax: "?"}
+    notes: [提示符从尖括号变为方括号表示进入配置视图。quit 返回上一级，return 回到用户视图。输入部分命令加空格和问号可看下一级参数。]
+    sources: [cli]
+  - id: inspect_config
+    title: 查看设备版本与运行配置
+    summary: 查看 Comware 版本或当前生效配置。插件可从登记设备读取状态和证据引用。
+    automation: workflow
+    keywords: [display version, display current-configuration, running config, comware 版本, 系统版本, 运行配置, 当前配置, 设备型号, 查看配置]
+    commands:
+      - {view: 用户视图可用, syntax: display version}
+      - {view: 用户视图可用, syntax: display current-configuration}
+    notes: [使用 hcl_inspect_device 查询已登记设备。配置输出可能包含敏感值，查看证据时使用插件提供的脱敏结果。]
+    sources: [system, config]
+  - id: interface_status
+    title: 查看接口状态
+    summary: 区分物理链路状态和协议状态，并用 IPv4 接口简表核对已分配的地址。
+    automation: reference_only
+    keywords: [display interface, display interface brief, display ip interface brief, link status, interface status, 接口状态, 端口状态, 物理链路]
+    commands:
+      - {view: 用户视图可用, syntax: display interface brief}
+      - {view: 用户视图可用, syntax: display ip interface brief}
+    notes: [接口的实际名称和状态以目标设备回显为准。HCL 拓扑里的连线只表示工程定义。]
+    sources: [ethernet, ipv4]
+  - id: save_config
+    title: 保存配置和回读启动配置
+    summary: 保存当前配置后分别检查已保存的内容和下次启动所选配置文件。
+    automation: workflow
+    keywords: [save, save force, startup config, display saved-configuration, display startup, 保存配置, 启动配置, 配置持久化, 重启保留]
+    commands:
+      - {view: 用户视图可用, syntax: save force}
+      - {view: 用户视图可用, syntax: display saved-configuration}
+      - {view: 用户视图可用, syntax: display startup}
+    prerequisites: [先核对运行配置。插件在已授权计划中处理保存和回读。]
+    notes: [force 跳过保存交互。通过计划的 save 字段控制是否保存，任务结果分别记录运行和保存状态。]
+    intent_fields: [save]
+    sources: [config]
+  - id: ospf_peer
+    title: 查看 OSPF 邻接与 Full 状态
+    summary: 核对邻居 Router ID、所属区域以及邻接状态，确认计划主动检查了目标邻居。
+    automation: workflow
+    keywords: [display ospf peer, ospf peer, ospf neighbor, ospf full, 邻接, 邻居, 邻居状态, 邻居关系]
+    commands:
+      - {view: 用户视图可用, syntax: display ospf peer}
+    prerequisites: [把预期对端 Router ID、区域和进程号写入协议验收。]
+    notes: [某些广播网络的邻居关系会停在 2-Way。只有应形成完整邻接的目标邻居才适合用 Full 验收。配置模拟器会返回 unknown。]
+    intent_fields: [protocol_checks]
+    sources: [ospf]
+  - id: ping
+    title: 指定源地址的 IPv4 Ping 验收
+    summary: 发送有限数量的请求，核对目标可达性与丢包比例。
+    automation: workflow
+    keywords: [ping, icmp, 连通性, 丢包, 源地址探测, 流量验收, 通不通]
+    commands:
+      - {view: 用户视图可用, syntax: "ping -c <次数> [ -a <源IPv4地址> ] <目的IPv4地址>"}
+    prerequisites: [通过插件执行时，源和目标地址必须位于登记的允许测试网段。]
+    example: [ping -c 5 -a 10.20.0.1 10.30.0.10]
+    notes: [插件接受 1–10 次请求。配置模拟器会返回 unknown。]
+    intent_fields: [probes]
+    sources: [diagnostics]
+  - id: vlan_interface
+    title: 创建三层 VLAN 接口（SVI）
+    summary: 创建 VLAN 对应的逻辑三层接口，用于该网段的网关等场景。
+    automation: reference_only
+    keywords: [vlan-interface, svi, interface vlan-interface, 广播域网关, vlan网关, 三层vlan, vlan间路由, vlan接口]
+    commands:
+      - {view: 系统视图, syntax: "interface vlan-interface <vlan-id>"}
+      - {view: VLAN 接口视图, syntax: "ip address <IPv4地址> <掩码>"}
+    prerequisites: [先创建对应 VLAN。接口能否进入 Up 状态还取决于 VLAN 成员链路等条件。]
+    example: [system-view, interface vlan-interface 20, ip address 10.20.0.1 255.255.255.0, quit]
+    verification: [display interface vlan-interface 20, display ip interface brief]
+    notes: [VLAN-interface 开通属于参考操作。已存在且已登记的三层接口可单独用 IPv4 模板配置地址。]
+    sources: [vlan, ipv4]
+  - id: trunk_pvid
+    title: Trunk 端口缺省 VLAN（PVID）
+    summary: 设置 Trunk 对收到的无标签帧所使用的 VLAN。
+    automation: reference_only
+    keywords: [pvid, native vlan, trunk pvid, 缺省vlan, 默认vlan, 本征vlan, 无标签, port trunk pvid vlan]
+    commands:
+      - {view: Trunk 接口视图, syntax: "port trunk pvid vlan <vlan-id>"}
+      - {view: Trunk 接口视图, syntax: "port trunk permit vlan <vlan-id>"}
+    prerequisites: [端口已设为 Trunk，VLAN 已创建。核对两端 PVID 和放行列表。]
+    verification: [display port trunk]
+    notes: [PVID 与放行列表是两个独立设置。插件的 Trunk 配置模板只管理放行列表和链路类型。]
+    sources: [vlan]
+  - id: hybrid
+    title: Hybrid 端口及 Tagged / Untagged VLAN
+    summary: 分别设置哪些 VLAN 的出方向帧保留标签，哪些去掉标签。
+    automation: reference_only
+    keywords: [hybrid, tagged, untagged, port hybrid vlan, port hybrid pvid vlan, 混合端口, 混合口]
+    commands:
+      - {view: 二层以太网接口视图, syntax: port link-type hybrid}
+      - {view: Hybrid 接口视图, syntax: "port hybrid vlan <vlan-id-list> { tagged | untagged }"}
+      - {view: Hybrid 接口视图, syntax: "port hybrid pvid vlan <vlan-id>"}
+    prerequisites: [先创建所用 VLAN。按目标镜像要求检查现有链路类型和切换步骤。]
+    verification: [display port hybrid]
+    sources: [vlan]
+  - id: interface_mode
+    title: 以太网端口的二层和三层工作模式
+    summary: 在具备模式切换能力的以太网接口上选择桥接或路由模式。
+    automation: reference_only
+    keywords: [port link-mode, port link-mode route, port link-mode bridge, routed port, 二层口转三层, 三层口, 路由口, 接口模式, 二三层切换]
+    commands:
+      - {view: 以太网接口视图, syntax: "port link-mode { bridge | route }"}
+    prerequisites: [先通过目标设备 CLI 帮助核对端口是否可切换，并记录现有配置。]
+    notes: [模式切换可能清除接口的既有配置。access 或 trunk 计划无法代替工作模式切换。]
+    sources: [ethernet]
+  - id: dhcp_server
+    title: DHCP 服务器和地址池
+    summary: 创建 DHCP 地址池，指定分配网段以及客户端应使用的网关。
+    automation: reference_only
+    keywords: [dhcp, dhcp server, dhcp enable, dhcp server ip-pool, gateway-list, 地址池, 自动分配ip, 分配地址, 动态主机配置]
+    commands:
+      - {view: 系统视图, syntax: dhcp enable}
+      - {view: 系统视图, syntax: "dhcp server ip-pool <池名>"}
+      - {view: DHCP 地址池视图, syntax: "network <网段> mask <掩码>"}
+      - {view: DHCP 地址池视图, syntax: "gateway-list <IPv4网关>"}
+    prerequisites: [核对网段、网关、保留地址和接口所在网段，避免与实验中已有 DHCP 服务冲突。]
+    example: [system-view, dhcp enable, dhcp server ip-pool lab20, network 10.20.0.0 mask 255.255.255.0, gateway-list 10.20.0.1, quit]
+    verification: [display dhcp server pool]
+    sources: [dhcp]
+  - id: stp
+    title: 生成树模式与边缘端口
+    summary: 启用二层生成树，按需在只连接终端的端口配置边缘属性。
+    automation: reference_only
+    keywords: [stp, rstp, mstp, 生成树, 防二层环路, 环路, 边缘端口, stp edged-port]
+    commands:
+      - {view: 系统视图, syntax: stp global enable}
+      - {view: 系统视图, syntax: "stp mode { stp | rstp | mstp | pvst }"}
+      - {view: 二层接口视图, syntax: stp edged-port}
+    prerequisites: [核对交换机互联关系和模式。边缘端口只用于直接连接终端的接口。]
+    verification: [display stp brief]
+    sources: [spanning_tree]
+  - id: link_aggregation
+    title: 二层动态链路聚合（LACP）
+    summary: 创建逻辑聚合接口，开启动态聚合，并将实际以太网成员口加入同一组。
+    automation: reference_only
+    keywords: [lacp, bridge-aggregation, link-aggregation, etherchannel, 链路聚合, 端口聚合, 捆绑, 聚合组]
+    commands:
+      - {view: 系统视图, syntax: "interface bridge-aggregation <组号>"}
+      - {view: 二层聚合接口视图, syntax: link-aggregation mode dynamic}
+      - {view: 成员以太网接口视图, syntax: "port link-aggregation group <组号>"}
+    prerequisites: [核对两端的聚合模式及成员口参数。实际端口名称使用目标设备中的接口名称。]
+    verification: [display link-aggregation verbose]
+    sources: [aggregation]
+  - id: rip
+    title: IPv4 RIP v2
+    summary: 启动 RIP 进程，选择 RIPv2 并指定参与 RIP 的网络。
+    automation: reference_only
+    keywords: [rip, ripv2, rip v2, 路由信息协议]
+    commands:
+      - {view: 系统视图, syntax: "rip <进程号>"}
+      - {view: RIP 进程视图, syntax: version 2}
+      - {view: RIP 进程视图, syntax: "network <网络地址> [ <通配掩码> ]"}
+    prerequisites: [参与 RIP 的接口已配置 IPv4 地址。核对对端协议版本。]
+    verification: [display rip, display ip routing-table]
+    sources: [rip, route_table]
+  - id: lldp
+    title: LLDP 邻居查询
+    summary: 在启用 LLDP 的二层网络中查看直连设备通告的端口和身份信息。
+    automation: reference_only
+    keywords: [lldp, display lldp, 链路层发现, 直连邻居, 发现邻居]
+    commands:
+      - {view: 系统视图, syntax: lldp global enable}
+      - {view: 用户视图可用, syntax: display lldp neighbor-information}
+    prerequisites: [邻居信息取决于链路状态及对端是否发送 LLDP 通告。]
+    sources: [lldp]
+  - id: vrrp
+    title: VRRP 虚拟网关
+    summary: 为同一网段的多台三层设备配置一个可漂移的虚拟网关。
+    automation: reference_only
+    keywords: [vrrp, vrid, virtual-ip, 虚拟网关, 网关冗余, 网关热备]
+    commands:
+      - {view: 三层接口视图, syntax: "vrrp vrid <组号> virtual-ip <虚拟IPv4地址>"}
+      - {view: 三层接口视图, syntax: "vrrp vrid <组号> priority <优先级>"}
+    prerequisites: [设备接入同一二层网段。核对组号、虚拟 IP 和各设备的独立接口 IP。]
+    verification: [display vrrp]
+    sources: [vrrp]
+  - id: acl
+    title: IPv4 基本 ACL
+    summary: 用基本 ACL 按源 IPv4 地址匹配报文。ACL 可供目标设备支持的过滤、NAT 等功能引用。
+    automation: reference_only
+    keywords: [acl, acl basic, display acl, ipv4 acl, packet-filter, 访问控制列表, 基本访问列表, 报文过滤]
+    commands:
+      - {view: 系统视图, syntax: "acl basic <ACL编号>"}
+      - {view: IPv4 基本 ACL 视图, syntax: "rule <规则编号> { permit | deny } source <IPv4网段> <通配掩码>"}
+    prerequisites: [核对规则顺序和使用该 ACL 的接口、方向或功能。不同引用功能有各自的匹配行为。]
+    verification: [display acl]
+    sources: [acl]
+  - id: nat_outbound
+    title: MSR 出方向 NAT
+    summary: 使用 ACL 选择实验源网段，在外侧接口启用出方向源地址转换。
+    automation: reference_only
+    keywords: [nat, nat outbound, easy ip, 源nat, 源地址转换, 地址转换, 出口nat]
+    commands:
+      - {view: 外侧三层接口视图, syntax: "nat outbound <ACL编号>"}
+    prerequisites: [确认目标 MSR 镜像具备 NAT，在本地实验中核对出口接口、路由和 ACL 匹配范围。]
+    verification: [display nat outbound]
+    sources: [nat]

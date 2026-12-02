@@ -51,11 +51,12 @@ test('CLI parses trusted operator mode without forwarding it from MCP options', 
   assert.throws(() => parseArguments([], {HCL_MCP_DSH_OPTIONS: '{broken'}))
 })
 
-test('runtime key is independent of install path and changes with Python source or lock', async () => {
+test('runtime key is independent of install path and includes the command catalog', async () => {
   const roots = await Promise.all([0, 1].map(() => mkdtemp(join(tmpdir(), 'hcl-fingerprint-'))))
   for (const root of roots) {
     await mkdir(join(root, 'src', 'hcl_mcp'), {recursive: true})
-    for (const [name, text] of [['pyproject.toml', 'project'], ['uv.lock', 'lock'], ['src/hcl_mcp/a.py', 'source']]) {
+    for (const [name, text] of [['pyproject.toml', 'project'], ['uv.lock', 'lock'],
+      ['src/hcl_mcp/a.py', 'source'], ['src/hcl_mcp/command_reference.yaml', 'commands']]) {
       await writeFile(join(root, name), text)
     }
   }
@@ -64,6 +65,9 @@ test('runtime key is independent of install path and changes with Python source 
   await writeFile(join(roots[1], 'src/hcl_mcp/a.py'), 'changed')
   assert.notEqual(original, await fingerprint(roots[1]))
   await writeFile(join(roots[0], 'uv.lock'), 'new-lock')
+  assert.notEqual(original, await fingerprint(roots[0]))
+  await writeFile(join(roots[0], 'uv.lock'), 'lock')
+  await writeFile(join(roots[0], 'src/hcl_mcp/command_reference.yaml'), 'new-commands')
   assert.notEqual(original, await fingerprint(roots[0]))
 })
 

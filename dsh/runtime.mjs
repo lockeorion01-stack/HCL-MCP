@@ -34,7 +34,9 @@ export async function fingerprint(root = PACKAGE_ROOT) {
       if (item.name === '__pycache__') continue
       if (item.isSymbolicLink()) throw Error('PACKAGE_SYMLINK: Python source must be regular files')
       if (item.isDirectory()) await walk(join(directory, item.name), prefix + item.name + '/')
-      else if (item.name.endsWith('.py')) hash.update(prefix + item.name).update((await readFile(join(directory, item.name), 'utf8')).replaceAll('\r\n', '\n'))
+      else if (item.name.endsWith('.py') || item.name === 'command_reference.yaml') {
+        hash.update(prefix + item.name).update((await readFile(join(directory, item.name), 'utf8')).replaceAll('\r\n', '\n'))
+      }
     }
   }
   await walk(join(root, 'src', 'hcl_mcp'), 'src/hcl_mcp/')

@@ -1,10 +1,11 @@
 # MCP 接口
 
 所有工具输入均为 `{"params": {...}}`。返回结构化 JSON；业务错误使用 MCP is_error=true 和稳定错误码。
-协议使用 SDK 的标准字段与协商机制。16 个工具均有注解与输出 schema；注解不参与授权判断。
+协议使用 SDK 的标准字段与协商机制。17 个工具均有注解与输出 schema。
 
 | 工具 | params |
 |---|---|
+| hcl_search_commands | `query="", limit=4, offset=0` |
 | hcl_inspect_environment | `{}` |
 | hcl_list_projects | `limit=25, offset=0` |
 | hcl_get_topology | `lab_id` |
@@ -35,6 +36,26 @@
 7. `hcl_get_job` 查询到终态，逐页读取检查和 journal。
 8. 对 unknown 先读取证据，再考虑 `hcl_create_recovery_plan`；不重复发送原始命令。
 9. `hcl_export_report` 导出实际检查结果，不提升验证范围。
+
+## 离线命令查询
+
+在解释 HCL 命令或创建配置计划前，先用 `hcl_search_commands` 查询随包安装的 Comware 7 资料。工具可独立于实验和 Worker 查询，完全通过本地文件返回结果。
+
+```json
+{"name":"hcl_search_commands","arguments":{"params":{"query":"交换机互联要放行 VLAN 20 和 30","limit":1}}}
+```
+
+`query` 接受中英文功能名和 CLI 片段，最长 160 个字符。留空会分页列出主题，`limit` 接受 1–10，`offset` 从 0 开始。结果包含 `items`、`total` 和 `next_offset`。没有匹配条目时返回 `match_status: "not_covered"`。
+
+条目中的 `commands` 提供语法和视图，`prerequisites`、`example`、`verification` 和 `notes` 提供操作上下文。`sources` 标明依据的厂商手册、适用型号和版本。`hcl_image_compatibility` 为 `unverified`，需要核对目标镜像。
+
+| `automation` 值 | 用法 |
+|---|---|
+| `plan_template` | 按 `intent_fields` 和登记实验的能力构造 `hcl_create_plan` 的结构化意图 |
+| `workflow` | 对应现有查询、验收或配置保存流程 |
+| `reference_only` | 查阅命令语法、视图和注意事项 |
+
+`COMMAND_REFERENCE_UNAVAILABLE` 表示安装包里的资料文件缺失或损坏，应重新安装对应版本。
 
 ## 分页与状态
 

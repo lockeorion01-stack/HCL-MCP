@@ -57,8 +57,9 @@ async function verify() {
     mounted = await context.plugin(plugin, config)
     disposeExecutor = context.tools.setExecutor(new NativeToolExecutor(context))
     const names = context.tools.definitions().map(item => item.name).sort()
-    assert.equal(names.length, 16)
+    assert.equal(names.length, 17)
     assert.ok(names.includes('mcp__hcl__hcl_inspect_environment'))
+    assert.ok(names.includes('mcp__hcl__hcl_search_commands'))
     assert.ok(!names.some(name => name.includes('grant')))
     const invoke = async (rawName, params) => (await context.tools.execute({
       calls: [{type: 'tool_call', id: crypto.randomUUID(), name: 'mcp__hcl__' + rawName,
@@ -66,6 +67,15 @@ async function verify() {
       agent: {session: {header: {cwd: owned}}},
     })).results[0].result
     const unwrap = result => {assert.equal(result.isError, false, JSON.stringify(result)); return result.value.structuredContent}
+    const prompt = await context.systemPrompt.assemble()
+    const serverSection = prompt.sections.find(section => section.name === 'mcp:hcl')
+    assert.match(serverSection?.text || '', /first use hcl_search_commands/)
+    const lookup = unwrap(await invoke('hcl_search_commands', {query: '交换机互联要放行 VLAN 20 和 30', limit: 1}))
+    assert.equal(lookup.items[0].id, 'trunk')
+    assert.equal(lookup.items[0].automation, 'plan_template')
+    assert.ok(lookup.items[0].commands.some(item => item.syntax.startsWith('port trunk permit vlan ')))
+    const referenceOnly = unwrap(await invoke('hcl_search_commands', {query: 'dhcp', limit: 1}))
+    assert.equal(referenceOnly.items[0].automation, 'reference_only')
     assert.equal(unwrap(await invoke('hcl_inspect_environment', {})).version, manifest.version)
     const topology = unwrap(await invoke('hcl_get_topology', {lab_id: 'example-lab'}))
     assert.equal(topology.lab.backend, 'demo')
@@ -98,6 +108,7 @@ async function verify() {
     assert.deepEqual(context.tools.definitions().map(item => item.name).sort(), names)
     return {ok: true, version: manifest.version, dsh_runtime: runtime, tools: names.length,
       managed_python: !python, native_registry_verified: true, local_grant_enforced: true,
+      offline_command_reference_verified: true, command_guidance_in_system_prompt: true,
       demo_job: job.status, report_created: true, unload_and_reload_verified: true,
       active_profile_modified: false, model_called: false, hcl_runtime_verified: false}
   } finally {
