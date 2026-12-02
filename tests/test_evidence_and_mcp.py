@@ -121,6 +121,11 @@ def test_real_stdio_and_shared_worker(service, tmp_path):
     transport = StdioServerParameters(
         command=sys.executable, args=["-m", "hcl_mcp", "--home", str(settings.home), "server"]
     )
+    # The Windows SDK owns a kill-on-close Job Object. Prepare a durable worker
+    # from the trusted operator process before attaching client-owned facades.
+    worker = WorkerClient(settings)
+    worker.ensure()
+    worker_pid = worker._exchange("hcl_inspect_environment", {})["worker_pid"]
 
     async def scenario():
         async with Client(transport) as first, Client(transport) as second:
@@ -144,6 +149,8 @@ def test_real_stdio_and_shared_worker(service, tmp_path):
 
     try:
         asyncio.run(scenario())
-        assert WorkerClient(settings).call("hcl_inspect_environment")["version"] == __version__
+        info = worker._exchange("hcl_inspect_environment", {})
+        assert info["version"] == __version__
+        assert info["worker_pid"] == worker_pid
     finally:
         WorkerClient(settings).stop()

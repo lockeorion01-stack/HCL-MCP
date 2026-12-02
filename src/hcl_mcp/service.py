@@ -2,10 +2,13 @@ from __future__ import annotations
 
 import importlib.util
 import json
+import os
 import platform
+import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 from filelock import FileLock, Timeout
 
@@ -92,6 +95,9 @@ class Service:
         return {
             "version": __version__,
             "python": platform.python_version(),
+            "worker_pid": os.getpid(),
+            "python_executable": sys.executable,
+            "package_path": str(Path(__file__).resolve().parent),
             "os": platform.system(),
             "project_roots": [str(r) for r in self.settings.roots],
             "live_dependencies_installed": all(

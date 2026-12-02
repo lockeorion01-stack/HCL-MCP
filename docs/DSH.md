@@ -1,6 +1,6 @@
 # 在 DeepSeek Harness 中安装 HCL-MCP
 
-适用 **HCL-MCP 0.1.3**。验证宿主为 **DeepSeek Harness 0.2.2-rc.5，Windows x64**。
+适用 **HCL-MCP 0.1.4**。验证宿主为 **DeepSeek Harness 0.2.2-rc.5，Windows x64**。
 
 本版本随包提供离线命令知识库，可从 DSH 的 GitHub 插件入口安装。
 
@@ -11,7 +11,7 @@
 在 DSH 的插件安装入口使用这个固定版本地址：
 
 ```text
-https://github.com/lockeorion01-stack/HCL-MCP.git#v0.1.3
+https://github.com/lockeorion01-stack/HCL-MCP.git#v0.1.4
 ```
 
 也可使用主分支地址，但安装器可能将它锁定到某个提交，后续需要显式更新：
@@ -22,7 +22,7 @@ https://github.com/lockeorion01-stack/HCL-MCP.git
 
 如果之前的日志显示 `HCL-MCP.git 0.0.0`，该条目来自没有 DSH 包入口的旧提交。请在实际使用的 profile 中移除或更新旧条目，再安装上面的新版本；不要删除整个 profile 或本地实验数据。
 
-安装包为 **`dsh-hcl-mcp 0.1.3`**，宿主版本要求为 `0.2.2-rc.5`。
+安装包为 **`dsh-hcl-mcp 0.1.4`**，宿主版本要求为 `0.2.2-rc.5`。
 
 如果你之前手动配置过 `serverName: hcl` 的 MCP 客户端，请先停用旧实例，或者给新插件设置不同的 `serverName`，避免重复注册同一工具命名空间。
 
@@ -55,9 +55,9 @@ https://github.com/lockeorion01-stack/HCL-MCP.git
 
 | 看到的结果 | 说明 |
 |---|---|
-| pnpm 显示 `dsh-hcl-mcp 0.1.3` | npm 包已安装 |
+| pnpm 显示 `dsh-hcl-mcp 0.1.4` | npm 包已安装 |
 | `[hcl-mcp] Python runtime ready` | 本次已准备并验证托管 Python 环境；缓存命中时不必再次出现此行 |
-| `[hcl-mcp] Starting MCP stdio; core 0.1.3` | 开始启动协议服务 |
+| `[hcl-mcp] Starting MCP stdio; core 0.1.4` | 开始启动协议服务 |
 | DSH 工具列表出现 `mcp__hcl__hcl_...` | 该命名空间的工具已注册；仍需调用检查结果 |
 | 调用 `mcp__hcl__hcl_inspect_environment` 成功 | Python 服务与 DSH 工具调用链可用 |
 
@@ -99,7 +99,7 @@ toolCallTimeoutMs: 180000
 | 字段 | 说明 |
 |---|---|
 | `serverName` | 1–32 位字母、数字、下划线或连字符，默认 `hcl` |
-| `pythonExecutable` | 可选，已安装本项目 **0.1.3** 的解释器绝对路径，需自行准备该解释器的依赖 |
+| `pythonExecutable` | 可选，已安装本项目 **0.1.4** 的解释器绝对路径，需自行准备该解释器的依赖 |
 | `stateDir` | 状态目录绝对路径，空值使用默认目录 |
 | `runtimeDir` | 托管环境缓存绝对路径，空值使用默认目录 |
 | `projectRoots` | 新状态的工程授权目录绝对路径列表；启用演示时另包含本地演示目录 |
@@ -151,38 +151,68 @@ pnpm exec hcl-mcp-dsh --cli register 'D:\HCL-Labs\campus.lab.yaml'
 
 ## 6. 更新与常见问题
 
+0.1.4 新增 `--diagnose`、独立停止入口和 marker 修复，原 `v0.1.3` 标签不包含这些改进。仓库版本、profile 中的 Node 包、实际 Python MCP 入口和 Worker 必须分别核对，不能仅凭 pnpm 安装完成认定升级通过。
+
 | 问题 | 处理方式 |
 |---|---|
-| 仍显示 `0.0.0` 或看不到知识库工具 | 核对安装来源是否锁定旧版本，更新到 `v0.1.3` 后重新启用 |
+| 仍显示 `0.0.0` 或看不到知识库工具 | 核对安装来源是否锁定旧版本，更新到 `v0.1.4` 后按下述顺序停止旧实例、准备新版并重新连接 |
 | pnpm 已完成但没有工具 | 核对包版本、bundle 是否在当前 profile 启用，再检查 Python 准备与握手日志 |
-| pnpm 升级完成后提示 `Issues with peer dependencies found` | 在安装插件的 profile 目录运行 `pnpm peers check`，查看警告对应的包。若日志显示 `+ dsh-hcl-mcp 0.1.3` 和 `Done`，可以继续启用插件并验证离线查询。 |
+| pnpm 升级完成后提示 `Issues with peer dependencies found` | 在安装插件的 profile 目录运行 `pnpm peers check`，查看警告对应的包。若日志显示 `+ dsh-hcl-mcp 0.1.4` 和 `Done`，继续核对宿主兼容性、运行时与 Worker 版本，再验证离线查询。 |
 | 下载慢或超时 | 安装包下载与 Python 准备是两个阶段；按具体失败阶段排查网络，避免误判为工具已注册 |
 | `UV_CHECKSUM_MISMATCH` | 归档未通过完整性检查，不会执行；检查网络/代理并重新准备 |
 | `RUNTIME_NOT_READY` | `autoSetup` 被关闭且无可用托管环境，启用自动准备或指定已有解释器 |
+| `RUNTIME_MARKER_MISMATCH` | 当前指纹对应目录中的 marker 损坏或不一致；开启自动准备后重新安装并验证。其他历史目录里的旧 marker 不是异常 |
 | `CORE_VERSION_MISMATCH` | 自定义解释器中的项目版本不匹配，升级该环境或改用自动托管 |
 | `WORKER_VERSION_MISMATCH` | 旧 Worker 仍在运行；先处理它的任务，再停止并重启插件 |
+| `WORKER_DETACH_UNAVAILABLE` | 宿主可能禁止后台进程脱离 Windows Job Object；检查执行权限，在独立终端先运行 `--prepare`，再连接客户端 |
+| `MAINTENANCE_PYTHON_UNAVAILABLE` | 没有可用的缓存解释器；在 `--cli stop` 前用 `--python` 显式指定现有 Python 3.12+，不要求安装 hcl_mcp |
+| `WORKER_STOP_TIMEOUT` | 已请求退出，仍在等待任务和锁释放；保留现场并稍后诊断，不要直接删除环境或杀进程 |
 | `serverName ... already in use` | 存在另一个 `hcl` MCP 实例，停用旧实例或修改命名空间 |
 | `STATE_ROOTS_MISMATCH` | 配置目录与已有授权范围不同，核对后选择准确状态或新目录 |
 | 缺少计划授权 | 在本地为准确计划创建 grant，不由 AI 自动批准 |
 
-启用后，查看日志是否出现 `[hcl-mcp] Starting MCP stdio; core 0.1.3`，再让 Agent 调用 `mcp__hcl__hcl_search_commands` 查询“Trunk 放行 VLAN 20 和 30”。工具返回 `port trunk permit vlan <vlan-id-list>` 的语法和对应视图，即可确认离线知识库已加载。
+启用后，查看日志是否出现 `[hcl-mcp] Starting MCP stdio; core 0.1.4`，再让 Agent 调用 `mcp__hcl__hcl_search_commands` 查询“Trunk 放行 VLAN 20 和 30”。工具返回 `port trunk permit vlan <vlan-id-list>` 的语法和对应视图，即可确认离线知识库已加载。
 
-停止当前状态对应的 Worker：
+先读取实际 profile 中的状态；有自定义路径时，下面每条命令均应使用相同的 `--state-dir`、`--runtime-dir` 和 `--python` 设置。启动器的路径参数须放在 `--cli` 前面：
+
+```powershell
+pnpm exec hcl-mcp-dsh --diagnose
+```
+
+诊断分别提供 `packageVersion`、`python.version`、`python.package_path`、`python.command_reference`、`worker.version` 和 `worker.worker_pid`。托管模式额外显示**当前包计算出的**指纹和 marker 是否匹配。诊断不会下载、修复或启动任何 Worker；`mcpToolRegistry=verify_in_DSH` 表示仍需在实际 DSH 连接中重新发现工具并调用，不能用磁盘检查替代。
+
+更新时，先查看已有任务，关闭相应旧 MCP 连接，避免它再次启动旧 Worker。停止当前状态对应的 Worker：
 
 ```powershell
 pnpm exec hcl-mcp-dsh --cli stop
 ```
 
-该命令也可用于停止版本不匹配的旧 Worker，并会等待已接受的任务结束。停止前关闭相应 MCP 连接，避免客户端再次查询而启动 Worker。
+该命令使用现有解释器和随包提供的纯标准库维护脚本，不检查 hcl_mcp 版本或 marker，不运行环境准备、实验登记或 Worker 自动启动。它可以使用只安装了旧版本甚至未安装 hcl_mcp 的 Python。只有收到退出响应且单实例锁已释放后才返回 `status=stopped`；未运行时返回 `not_running`。多个 Python PID 不能直接证明存在多个独立 Worker，应结合服务返回的 PID、进程父子关系及锁核对。
+
+然后从独立的本地终端准备新版，成功后再重新连接 DSH：
+
+```powershell
+pnpm exec hcl-mcp-dsh --prepare
+pnpm exec hcl-mcp-dsh --diagnose
+```
+
+默认托管模式会计算新指纹并创建或复用相应环境；无须删除旧环境。当前指纹目录中的 marker 损坏且允许自动准备时，会强制重装锁定的应用，核对包版本和实际离线查询后再写入 marker。自定义 `pythonExecutable` 不会被自动升级，需要操作者更新该环境或清除此覆盖设置。旧 Worker 版本不匹配时不会自动停止或重放其任务。
+
+某些 MCP 宿主使用关闭即清理进程树的 Windows Job Object。Worker 启动会请求独立进程；如果宿主禁止脱离，返回 `WORKER_DETACH_UNAVAILABLE`，不降级为可能随客户端退出而被杀的 Worker。从独立终端先准备后，客户端只连接已有 Worker。
+
+升级验收需同时满足：实际 MCP 入口与 Worker 均为目标版本、当前托管 marker 匹配、DSH 重新发现 17 个工具，以及实际调用 `mcp__hcl__hcl_search_commands` 返回命令资料。旧缓存目录并存不影响该判据，暂不提供自动清理。
 
 卸载 npm 插件不会自动清理用户状态、备份或托管环境。先确认需要保留的数据，再自行管理这些目录；不要删除密钥后仍期望恢复加密证据。
 
 ## 7. 本版本验证范围
 
-- 54 项 Python 测试。
-- 13 项 Node 适配器测试，包括互斥、校验、参数与失败处理。
-- npm 打包、pnpm 隔离安装、托管 Python 启动和 DSH 桌面版 17 个工具入口检查。
+0.1.4 的回归与托管宿主结果见 [运行时升级修复验证](DSH_VALIDATION.md)。历史版本的记录独立保留。
+
+- 62 项 Python 测试。
+- 20 项 Node 适配器测试，包括互斥、校验、参数与失败处理。
+- npm 打包、实际归档载入、托管 Python 启动和 DSH 桌面版 17 个工具入口检查。
 - DSH 实际调用本地命令查询，验证中文检索结果和 Agent 收到的查询指引。
 - 无授权拒绝、可信本地授权后的配置模拟任务、报告、卸载清理和重新加载。
+- 旧版本响应迁移、独立停止、中文路径，以及客户端退出和重载前后同一 Worker PID 核对。
 
 验证在测试 profile 和配置模拟器中完成。更多记录见 [DSH 适配验证](DSH_VALIDATION.md)。

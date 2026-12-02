@@ -6,15 +6,15 @@
 
 **第一次使用请先阅读 [使用者指南](README_USER.md)**：按实际操作顺序介绍安装、演示、计划执行、MCP 接入、真实设备联调和常见问题。
 
-**0.1.3 自带 H3C Comware 7 命令知识库。** DSH 和其他 MCP 客户端都可以在本地查命令、视图、前置条件和示例。DSH 安装步骤见 [原生插件安装指南](docs/DSH.md)。
+**0.1.4 修复运行时升级与旧 Worker 停止流程。** 提供独立维护和只读诊断；DSH 和其他 MCP 客户端也可以查询随包安装的 H3C Comware 7 命令、视图、前置条件和示例。DSH 安装及升级步骤见 [原生插件安装指南](docs/DSH.md)。
 
 | 项目 | 当前版本/范围 |
 |---|---|
-| 项目版本 | `0.1.3` |
+| 项目版本 | `0.1.4` |
 | 运行环境 | Python `3.12+`；主要验证环境为 Windows x64 |
 | MCP SDK | 官方 Python SDK `mcp==2.3.0` |
 | 接入方式 | DSH 原生插件 / 通用 MCP stdio + 单实例 Worker |
-| 软件测试 | Python 54 项、Node 13 项 · [DSH 适配验证](docs/DSH_VALIDATION.md) |
+| 软件测试 | Python 62 项、Node 20 项 · [DSH 适配验证](docs/DSH_VALIDATION.md) |
 | 真实 HCL 验收 | 尚未完成，兼容性保持 `unverified` |
 
 **演示后端只模拟配置状态。真实 HCL、协议与业务连通性必须有独立观测，不能由演示通过推断。**
@@ -26,6 +26,7 @@
 - 17 个 MCP 工具、2 个资源模板、1 个实验工作流 Prompt，结构化输入/输出。
 - 随包提供 24 个 Comware 7 命令主题，支持中文、英文和 CLI 片段检索。
 - stdio 入口与单实例后台 Worker 分离。多个客户端通过带认证的本地命名管道共享 Worker。
+- 独立停止旧 Worker、运行时与知识库就绪验证、只读 `--diagnose`；历史环境和实验数据保留。
 - 读取已观察到的 ConfigObj 风格 HCL `.net` / `project.json` 工程子集；不修改原文件。
 - 本地 YAML/JSON 实验清单登记，显式映射设备、CLI 接口、端点和预期身份。
 - VLAN、access/trunk、单主 IPv4、静态路由、新建 OSPF 进程的确定性配置模板。
@@ -73,10 +74,10 @@ flowchart TD
 在 DSH 的 GitHub 插件安装入口使用：
 
 ```text
-https://github.com/lockeorion01-stack/HCL-MCP.git#v0.1.3
+https://github.com/lockeorion01-stack/HCL-MCP.git#v0.1.4
 ```
 
-包名应为 `dsh-hcl-mcp`，版本为 `0.1.3`。首次启用时自动准备托管 Python、登记配置模拟实验并注册 17 个工具。
+包名应为 `dsh-hcl-mcp`，版本为 `0.1.4`。首次启用时自动准备托管 Python、登记配置模拟实验并注册 17 个工具。
 旧的 `HCL-MCP.git 0.0.0` 条目应更新到新版本。详情、配置和本地授权方式见 [DSH 安装指南](docs/DSH.md)。
 
 ### 源码与通用 MCP 客户端
@@ -194,6 +195,8 @@ Python 核心是独立的 MCP Server，DSH 原生插件只是其中一种接入�
 服务启动命令相当于 `python -m hcl_mcp --home <绝对状态目录> server`。
 客户端负责启动这个子进程并通过 stdin/stdout 通信，当前服务没有浏览器访问地址。
 
+Windows 客户端可能限制后台进程脱离其 Job Object。建议先从独立本地终端用同一状态目录执行 `doctor`，准备可持续运行的 Worker，再连接客户端；遇到 `WORKER_DETACH_UNAVAILABLE` 时按此处理。
+
 ### 复用 DSH 已安装的运行时
 
 已经通过 DSH 安装 `dsh-hcl-mcp` 的用户，无需再克隆一份源码。在**安装该插件的 profile 目录**中执行：
@@ -213,7 +216,7 @@ $runtime = pnpm exec hcl-mcp-dsh --prepare | ConvertFrom-Json
 ### 连接验证与自研 Agent
 
 连接后会发现 17 个原始名称以 `hcl_` 开头的工具。客户端可能添加自己的命名空间，调用时以实际发现的名称为准。
-可调用 `hcl_search_commands` 验证离线查询，再用 `hcl_inspect_environment` 核对 Worker 版本为 `0.1.3`。
+可调用 `hcl_search_commands` 验证离线查询，再用 `hcl_inspect_environment` 核对 Worker 版本为 `0.1.4`。
 直接使用 Python 配置连接时，不经过 DSH 启动器的 Worker 版本检查；若仍连到旧 Worker，待已有任务结束后，用同一状态目录的本地 CLI 执行 `stop`，再重连。
 
 自研 Agent 的 MCP Client 需要完成初始化、`tools/list` 工具发现、将工具 schema 转成模型支持的工具定义，以及将模型调用桥接到 `tools/call` 并回传结果。保留工具的输入结构、结构化结果和错误状态。

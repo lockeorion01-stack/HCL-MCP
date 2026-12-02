@@ -1,14 +1,16 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises'
+import { access, mkdtemp, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import test from 'node:test'
 import { setTimeout as delay } from 'node:timers/promises'
 import { normalizeOptions, PACKAGE_ROOT, within } from '../dsh/options.mjs'
 import { parseArguments } from '../dsh/launcher.mjs'
-import { assertUvVersion, fingerprint, packageInfo, verifyArchive } from '../dsh/runtime.mjs'
+import { assertUvVersion, ensureManagedRuntime, fingerprint, packageInfo, verifyArchive } from '../dsh/runtime.mjs'
 import { run } from '../dsh/process.mjs'
 import { withMutex } from '../dsh/lock.mjs'
+
+const CURRENT_VERSION = (await packageInfo()).version
 
 test('native package exposes a real version, module and bundle', async () => {
   const pkg = JSON.parse(await readFile(join(PACKAGE_ROOT, 'package.json'), 'utf8'))
@@ -136,4 +138,105 @@ test('pre-cancelled lock does not execute setup', async () => {
   await assert.rejects(withMutex('hcl-cancel-' + crypto.randomUUID(), async () => {called = true},
     {signal: AbortSignal.abort()}), /CANCELLED/)
   assert.equal(called, false)
+})
+
+async function managedFixture(markerValue) {
+  const root = await mkdtemp(join(tmpdir(), 'hcl-upgrade-'))
+  const key = 'b'.repeat(64)
+  const environment = join(root, 'python-envs', key.slice(0, 24))
+  await mkdir(environment, {recursive: true})
+  const marker = join(environment, 'hcl-runtime-ready.json')
+  if (markerValue !== undefined) await writeFile(marker,
+    typeof markerValue === 'string' ? markerValue : JSON.stringify(markerValue))
+  return {root, marker, environment, key, version: CURRENT_VERSION, autoSetup: true}
+}
+
+test('valid managed runtime is inspected and reused without reinstalling', async () => {
+  const state = await managedFixture({version: CURRENT_VERSION, fingerprint: 'b'.repeat(64)})
+  let inspected = 0
+  const result = await ensureManagedRuntime(state, {
+    inspect: async () => {inspected++},
+    install: async () => {throw Error('Unexpected installation')},
+  })
+  assert.equal(inspected, 1)
+  assert.equal(result.fingerprint, state.key)
+})
+
+test('old runtime is preserved while the new fingerprint is prepared', async () => {
+  const state = await managedFixture()
+  const oldEnvironment = join(state.root, 'python-envs', 'a'.repeat(24))
+  await mkdir(oldEnvironment)
+  const oldMarker = join(oldEnvironment, 'hcl-runtime-ready.json')
+  const oldText = JSON.stringify({version: '0.1.2', fingerprint: 'a'.repeat(64)})
+  await writeFile(oldMarker, oldText)
+  let installed = false
+  const result = await ensureManagedRuntime(state, {
+    install: async () => {installed = true},
+    inspect: async python => {assert.equal(installed, true); assert.ok(python.startsWith(state.environment))},
+  })
+  assert.equal(result.version, CURRENT_VERSION)
+  assert.equal(await readFile(oldMarker, 'utf8'), oldText)
+  assert.equal(JSON.parse(await readFile(state.marker, 'utf8')).fingerprint, state.key)
+})
+
+test('invalid current marker is repaired only after install and inspection', async () => {
+  for (const marker of ['{broken', 'null', {version: '0.1.2', fingerprint: 'a'.repeat(64)}]) {
+    const state = await managedFixture(marker)
+    const steps = []
+    await ensureManagedRuntime(state, {
+      install: async () => {steps.push('install')},
+      inspect: async () => {steps.push('inspect')},
+    })
+    assert.deepEqual(steps, ['install', 'inspect'])
+    const ready = JSON.parse(await readFile(state.marker, 'utf8'))
+    assert.equal(ready.version, state.version)
+    assert.equal(ready.fingerprint, state.key)
+  }
+})
+
+test('disabled setup preserves invalid markers and does not repair', async () => {
+  const state = await managedFixture('{broken')
+  await assert.rejects(ensureManagedRuntime({...state, autoSetup: false}, {
+    install: async () => {throw Error('Unexpected installation')},
+    inspect: async () => {throw Error('Unexpected inspection')},
+  }), /RUNTIME_MARKER_MISMATCH/)
+  assert.equal(await readFile(state.marker, 'utf8'), '{broken')
+})
+
+test('a ready marker cannot hide a missing command reference', async () => {
+  const state = await managedFixture({version: CURRENT_VERSION, fingerprint: 'b'.repeat(64)})
+  let installs = 0, inspections = 0
+  await ensureManagedRuntime(state, {
+    install: async () => {installs++},
+    inspect: async () => {
+      inspections++
+      if (!installs) throw Error('COMMAND_REFERENCE_UNAVAILABLE')
+    },
+  })
+  assert.equal(installs, 1)
+  assert.equal(inspections, 2)
+})
+
+test('a failed repair never publishes a replacement ready marker', async () => {
+  const state = await managedFixture('{broken')
+  await assert.rejects(ensureManagedRuntime(state, {
+    install: async () => {},
+    inspect: async () => {throw Error('COMMAND_REFERENCE_UNAVAILABLE')},
+  }), /COMMAND_REFERENCE_UNAVAILABLE/)
+  assert.equal(await readFile(state.marker, 'utf8'), '{broken')
+})
+
+test('stop and diagnose do not initialize state or download a runtime', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'hcl-read-only-'))
+  const state = join(root, 'absent-state'), runtime = join(root, 'absent-runtime')
+  const launcher = join(PACKAGE_ROOT, 'dsh', 'launcher.mjs')
+  const options = ['--state-dir', state, '--runtime-dir', runtime]
+  const stopped = JSON.parse((await run(process.execPath, [launcher, ...options, '--cli', 'stop'])).stdout)
+  assert.equal(stopped.status, 'not_running')
+  const diagnostic = JSON.parse((await run(process.execPath, [launcher, ...options, '--diagnose'])).stdout)
+  assert.equal(diagnostic.alignment, 'needs_attention')
+  assert.equal(diagnostic.worker.status, 'not_running')
+  assert.equal(diagnostic.mcpToolRegistry, 'verify_in_DSH')
+  await assert.rejects(access(state), {code: 'ENOENT'})
+  await assert.rejects(access(runtime), {code: 'ENOENT'})
 })

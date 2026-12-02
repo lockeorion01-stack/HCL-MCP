@@ -3,7 +3,8 @@ import { spawn } from 'node:child_process'
 import { realpathSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { normalizeOptions } from './options.mjs'
-import { prepare } from './runtime.mjs'
+import { diagnose, prepare } from './runtime.mjs'
+import { maintainWorker } from './maintenance.mjs'
 
 export function parseArguments(args, environment = process.env) {
   const raw = environment.HCL_MCP_DSH_OPTIONS ? JSON.parse(environment.HCL_MCP_DSH_OPTIONS) : {}
@@ -12,6 +13,7 @@ export function parseArguments(args, environment = process.env) {
     const arg = args[i]
     if (arg === '--help') return {mode: 'help'}
     if (arg === '--prepare') {mode = 'prepare'; continue}
+    if (arg === '--diagnose') {mode = 'diagnose'; continue}
     if (arg === '--cli') {mode = 'cli'; forwarded = args.slice(i + 1); break}
     if (arg === '--no-auto-setup') {raw.autoSetup = false; continue}
     if (arg === '--no-seed-demo') {raw.seedDemo = false; continue}
@@ -32,7 +34,9 @@ async function main() {
   if (parsed.mode === 'help') {
     process.stdout.write('hcl-mcp-dsh [--python ABSOLUTE_PATH] [--state-dir DIR] [--runtime-dir DIR] [--project-root DIR]\n' +
       '  --prepare              Prepare runtime/state and print a JSON receipt\n' +
+      '  --diagnose             Read package, Python and worker status without setup\n' +
       '  --cli <command>         Run the trusted local Python CLI, e.g. grant PLAN_ID\n' +
+      '  --cli stop              Stop and wait using cached Python; never bootstrap\n' +
       '  --no-auto-setup         Require an existing runtime/state\n' +
       '  --no-seed-demo          Do not copy/register the demonstration manifest\n' +
       'Default: stdio MCP server; no model, HCL VM or device is started automatically.\n')
@@ -61,12 +65,21 @@ async function main() {
     })
   }
   try {
-    const receipt = await prepare(parsed.options, {signal: controller.signal, log,
-      allowWorkerVersionMismatch: parsed.mode === 'cli' && parsed.forwarded[0] === 'stop'})
+    const hooks = {signal: controller.signal, log}
+    if (parsed.mode === 'diagnose') {
+      process.stdout.write(JSON.stringify(await diagnose(parsed.options, hooks)) + '\n')
+      return
+    }
+    if (parsed.mode === 'cli' && parsed.forwarded[0] === 'stop') {
+      if (parsed.forwarded.length !== 1) throw Error('INVALID_STOP_ARGUMENTS: put launcher options before --cli stop')
+      process.stdout.write(JSON.stringify(await maintainWorker(parsed.options, 'stop', hooks)) + '\n')
+      return
+    }
+    const receipt = await prepare(parsed.options, hooks)
     if (parsed.mode === 'prepare') {process.stdout.write(JSON.stringify(receipt) + '\n'); return}
     if (controller.signal.aborted) throw Error('CANCELLED')
     log(`Starting ${parsed.mode === 'server' ? 'MCP stdio' : 'local CLI'}; core ${receipt.version}.`)
-    const args = ['-I', '-m', 'hcl_mcp', '--home', receipt.stateDir,
+    const args = ['-I', '-X', 'utf8', '-m', 'hcl_mcp', '--home', receipt.stateDir,
       ...(parsed.mode === 'cli' ? parsed.forwarded : ['server'])]
     child = spawn(receipt.pythonExecutable, args, {windowsHide: true, shell: false,
       env: {...process.env, PYTHONUTF8: '1'}, stdio: parsed.mode === 'cli' ? 'inherit' : ['pipe', 'pipe', 'pipe']})

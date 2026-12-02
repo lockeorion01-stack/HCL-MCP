@@ -72,16 +72,41 @@ class WorkerClient:
                 return
             except (OSError, EOFError):
                 pass
-            flags = subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0
+            # MCP hosts can kill their Windows Job Object when a client closes.
+            # Do not silently place a durable worker in that client-owned job.
+            flags = (
+                subprocess.CREATE_NO_WINDOW | subprocess.CREATE_BREAKAWAY_FROM_JOB
+                if os.name == "nt"
+                else 0
+            )
             with (self.settings.home / "worker.log").open("ab") as logfile:
-                subprocess.Popen(
-                    [sys.executable, "-m", "hcl_mcp.worker", "--home", str(self.settings.home)],
-                    stdin=subprocess.DEVNULL,
-                    stdout=logfile,
-                    stderr=logfile,
-                    creationflags=flags,
-                    start_new_session=os.name != "nt",
-                )
+                try:
+                    subprocess.Popen(
+                        [
+                            sys.executable,
+                            "-X",
+                            "utf8",
+                            "-m",
+                            "hcl_mcp.worker",
+                            "--home",
+                            str(self.settings.home),
+                        ],
+                        stdin=subprocess.DEVNULL,
+                        stdout=logfile,
+                        stderr=logfile,
+                        creationflags=flags,
+                        start_new_session=os.name != "nt",
+                    )
+                except OSError as exc:
+                    if os.name == "nt" and exc.winerror == 5:
+                        raise DomainError(
+                            "WORKER_DETACH_UNAVAILABLE",
+                            "Cannot start an independent Worker in this host. "
+                            "Check executable permissions or run --prepare from a separate "
+                            "local terminal before connecting the MCP client; "
+                            "the host may forbid Windows Job Object breakaway.",
+                        ) from exc
+                    raise
             deadline = time.monotonic() + 20
             while time.monotonic() < deadline:
                 try:

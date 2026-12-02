@@ -76,7 +76,9 @@ async function verify() {
     assert.ok(lookup.items[0].commands.some(item => item.syntax.startsWith('port trunk permit vlan ')))
     const referenceOnly = unwrap(await invoke('hcl_search_commands', {query: 'dhcp', limit: 1}))
     assert.equal(referenceOnly.items[0].automation, 'reference_only')
-    assert.equal(unwrap(await invoke('hcl_inspect_environment', {})).version, manifest.version)
+    const initialEnvironment = unwrap(await invoke('hcl_inspect_environment', {}))
+    assert.equal(initialEnvironment.version, manifest.version)
+    assert.ok(Number.isSafeInteger(initialEnvironment.worker_pid))
     const topology = unwrap(await invoke('hcl_get_topology', {lab_id: 'example-lab'}))
     assert.equal(topology.lab.backend, 'demo')
     const plan = unwrap(await invoke('hcl_create_plan', {lab_id: 'example-lab', devices: [{
@@ -106,10 +108,12 @@ async function verify() {
     assert.equal(context.tools.definitions().length, 0)
     mounted = await context.plugin(plugin, config)
     assert.deepEqual(context.tools.definitions().map(item => item.name).sort(), names)
+    assert.equal(unwrap(await invoke('hcl_inspect_environment', {})).worker_pid, initialEnvironment.worker_pid)
     return {ok: true, version: manifest.version, dsh_runtime: runtime, tools: names.length,
       managed_python: !python, native_registry_verified: true, local_grant_enforced: true,
       offline_command_reference_verified: true, command_guidance_in_system_prompt: true,
       demo_job: job.status, report_created: true, unload_and_reload_verified: true,
+      worker_survives_reload_verified: true,
       active_profile_modified: false, model_called: false, hcl_runtime_verified: false}
   } finally {
     if (mounted) await mounted.dispose()

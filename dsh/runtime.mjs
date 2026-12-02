@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url'
 import { PACKAGE_ROOT, within } from './options.mjs'
 import { run } from './process.mjs'
 import { withMutex } from './lock.mjs'
+import { maintainWorker } from './maintenance.mjs'
 
 export const UV_VERSION = '0.13.12'
 export const UV_URL = `https://github.com/astral-sh/uv/releases/download/${UV_VERSION}/uv-x86_64-pc-windows-msvc.zip`
@@ -84,14 +85,64 @@ async function ensureUv(options, {signal, log}) {
   }
 }
 
-export async function inspectPython(python, version, {signal} = {}) {
-  const result = await run(python, ['-I', '-c',
-    'import json,sys,hcl_mcp; print(json.dumps({"version":hcl_mcp.__version__,"python":list(sys.version_info[:3])}))'],
+export async function readPythonInfo(python, {signal} = {}) {
+  const script = `import json,sys,hcl_mcp
+from pathlib import Path
+info = {"version": hcl_mcp.__version__, "python": list(sys.version_info[:3]),
+        "executable": sys.executable, "package_path": str(Path(hcl_mcp.__file__).resolve())}
+try:
+    from hcl_mcp.command_reference import CommandSearch, search_commands
+    lookup = search_commands(CommandSearch(query="trunk", limit=1))
+    info["command_reference"] = {"available": bool(lookup.items and lookup.items[0].id == "trunk"),
+                                 "catalog_version": lookup.catalog_version}
+except Exception as error:
+    info["command_reference"] = {"available": False, "error": type(error).__name__}
+print(json.dumps(info))`
+  const result = await run(python, ['-I', '-B', '-X', 'utf8', '-c', script],
   {signal, timeout: 30000, env: {...process.env, PYTHONUTF8: '1'}})
-  const info = JSON.parse(result.stdout)
+  return JSON.parse(result.stdout)
+}
+
+export async function inspectPython(python, version, hooks = {}) {
+  const info = await readPythonInfo(python, hooks)
   if (info.python[0] !== 3 || info.python[1] < 12) throw Error('PYTHON_VERSION: Python 3.12+ required')
   if (info.version !== version) throw Error(`CORE_VERSION_MISMATCH: expected ${version}, found ${info.version}`)
+  if (!info.command_reference.available) throw Error('COMMAND_REFERENCE_UNAVAILABLE: cached Python command reference is missing or invalid')
   return info
+}
+
+export async function ensureManagedRuntime({environment, version, key, autoSetup},
+  {inspect, install, log = () => {}, signal} = {}) {
+  const python = join(environment, 'Scripts', 'python.exe')
+  const marker = join(environment, 'hcl-runtime-ready.json')
+  let markerError
+  if (await exists(marker)) {
+    try {
+      const ready = JSON.parse(await readFile(marker, 'utf8'))
+      if (ready?.fingerprint !== key || ready?.version !== version) throw Error('RUNTIME_MARKER_MISMATCH')
+    } catch (error) {
+      if (!(error instanceof SyntaxError) && error.message !== 'RUNTIME_MARKER_MISMATCH') throw error
+      markerError = Error('RUNTIME_MARKER_MISMATCH: current fingerprint directory has an invalid ready marker')
+    }
+    if (markerError && !autoSetup) throw markerError
+    if (!markerError) {
+      try {
+        await inspect(python)
+        return {pythonExecutable: python, version, managedRuntime: true, fingerprint: key}
+      } catch (error) {
+        if (!autoSetup || signal?.aborted) throw error
+        log('Managed environment needs repair; reinstalling the locked application.')
+      }
+    } else log('Current runtime marker is invalid; reinstalling before replacing it. Historical runtime directories are preserved.')
+  } else if (!autoSetup) throw Error('RUNTIME_NOT_READY: enable autoSetup or configure pythonExecutable')
+  if (signal?.aborted) throw Error('CANCELLED')
+  await install()
+  await inspect(python)
+  const temp = marker + `.${process.pid}.tmp`
+  await writeFile(temp, JSON.stringify({version, fingerprint: key, pythonExecutable: python}) + '\n')
+  await rename(temp, marker)
+  log('Python runtime ready. No device configuration has been executed.')
+  return {pythonExecutable: python, version, managedRuntime: true, fingerprint: key}
 }
 
 export async function ensurePython(options, {signal, log = () => {}} = {}) {
@@ -105,37 +156,54 @@ export async function ensurePython(options, {signal, log = () => {}} = {}) {
   }
   const key = await fingerprint()
   const environment = join(options.runtimeDir, 'python-envs', key.slice(0, 24))
-  const python = join(environment, 'Scripts', 'python.exe')
-  const marker = join(environment, 'hcl-runtime-ready.json')
-  return withMutex('runtime:' + options.runtimeDir, async signal => {
-    if (await exists(marker)) {
-      const ready = JSON.parse(await readFile(marker, 'utf8'))
-      if (ready.fingerprint !== key || ready.version !== version) throw Error('RUNTIME_MARKER_MISMATCH')
-      try {
-        await inspectPython(python, version, {signal})
-        return {pythonExecutable: python, version, managedRuntime: true, fingerprint: key}
-      } catch (error) {
-        if (!options.autoSetup || signal?.aborted) throw error
-        log('Managed environment needs repair; validating pinned dependencies again.')
-      }
-    }
-    if (!options.autoSetup) throw Error('RUNTIME_NOT_READY: enable autoSetup or configure pythonExecutable')
-    const uv = await ensureUv(options, {signal, log})
-    const env = {...process.env, PYTHONUTF8: '1', UV_LINK_MODE: 'copy',
-      UV_PYTHON_INSTALL_DIR: join(options.runtimeDir, 'python'),
-      UV_PROJECT_ENVIRONMENT: environment, UV_CACHE_DIR: join(options.runtimeDir, 'uv-cache')}
-    log('Preparing Python 3.12 in the user runtime directory.')
-    await run(uv, ['python', 'install', '3.12', '--no-bin'], {env, signal, onStderr: log})
-    log('Installing the locked Python application and live-device dependencies.')
-    await run(uv, ['sync', '--project', PACKAGE_ROOT, '--locked', '--extra', 'live',
-      '--no-dev', '--no-editable', '--python', '3.12'], {env, signal, onStderr: log})
-    await inspectPython(python, version, {signal})
-    const temp = marker + `.${process.pid}.tmp`
-    await writeFile(temp, JSON.stringify({version, fingerprint: key, pythonExecutable: python}) + '\n')
-    await rename(temp, marker)
-    log('Python runtime ready. No device configuration has been executed.')
-    return {pythonExecutable: python, version, managedRuntime: true, fingerprint: key}
-  }, {signal})
+  log(`Package ${version}; managed runtime fingerprint ${key.slice(0, 24)}.`)
+  return withMutex('runtime:' + options.runtimeDir, async signal => ensureManagedRuntime(
+    {environment, version, key, autoSetup: options.autoSetup}, {
+      signal, log, inspect: python => inspectPython(python, version, {signal}),
+      install: async () => {
+        const uv = await ensureUv(options, {signal, log})
+        const env = {...process.env, PYTHONUTF8: '1', UV_LINK_MODE: 'copy',
+          UV_PYTHON_INSTALL_DIR: join(options.runtimeDir, 'python'),
+          UV_PROJECT_ENVIRONMENT: environment, UV_CACHE_DIR: join(options.runtimeDir, 'uv-cache')}
+        log('Preparing Python 3.12 in the user runtime directory.')
+        await run(uv, ['python', 'install', '3.12', '--no-bin'], {env, signal, onStderr: log})
+        log('Installing the locked Python application and live-device dependencies.')
+        await run(uv, ['sync', '--project', PACKAGE_ROOT, '--locked', '--extra', 'live',
+          '--no-dev', '--no-editable', '--reinstall-package', 'hcl-mcp-workbench', '--python', '3.12'],
+        {env, signal, onStderr: log})
+      },
+    }), {signal})
+}
+
+export async function diagnose(options, hooks = {}) {
+  const {version} = await packageInfo()
+  const key = await fingerprint()
+  const environment = join(options.runtimeDir, 'python-envs', key.slice(0, 24))
+  const python = options.pythonExecutable || join(environment, 'Scripts', 'python.exe')
+  const result = {packageVersion: version, packageRoot: PACKAGE_ROOT,
+    stateDir: options.stateDir, runtimeDir: options.runtimeDir,
+    managedRuntime: !options.pythonExecutable, expectedFingerprint: key,
+    pythonExecutable: python, mcpToolRegistry: 'verify_in_DSH'}
+  if (!options.pythonExecutable) {
+    const marker = join(environment, 'hcl-runtime-ready.json')
+    result.markerPath = marker
+    try {
+      result.marker = JSON.parse(await readFile(marker, 'utf8'))
+      result.markerMatches = result.marker?.fingerprint === key && result.marker?.version === version
+    } catch (error) {result.markerMatches = false; result.markerError = error.message}
+  }
+  try {result.python = await readPythonInfo(python, hooks)}
+  catch (error) {result.pythonError = error.message}
+  try {
+    const worker = await maintainWorker(options, 'inspect', hooks)
+    result.worker = {...worker.worker, status: worker.status, stateDir: worker.state_dir,
+      maintenancePython: worker.maintenance_python}
+  }
+  catch (error) {result.workerError = error.message}
+  result.alignment = result.python?.version === version && result.python?.command_reference?.available &&
+    (options.pythonExecutable || result.markerMatches) && result.worker?.status === 'running' &&
+    result.worker?.version === version ? 'aligned' : 'needs_attention'
+  return result
 }
 
 function parseResult(result) {
@@ -144,9 +212,9 @@ function parseResult(result) {
   return value
 }
 
-export async function ensureState(options, runtime, {signal, log = () => {}, allowWorkerVersionMismatch = false} = {}) {
+export async function ensureState(options, runtime, {signal, log = () => {}} = {}) {
   const python = runtime.pythonExecutable
-  const cli = args => run(python, ['-I', '-m', 'hcl_mcp', '--home', options.stateDir, ...args],
+  const cli = args => run(python, ['-I', '-X', 'utf8', '-m', 'hcl_mcp', '--home', options.stateDir, ...args],
     {signal, env: {...process.env, PYTHONUTF8: '1'}, timeout: 120000})
   return withMutex('state:' + options.stateDir, async signal => {
     const settingsPath = join(options.stateDir, 'settings.json')
@@ -184,7 +252,7 @@ export async function ensureState(options, runtime, {signal, log = () => {}, all
       } else log('Edited demo manifest preserved; automatic registration skipped.')
     }
     const doctor = parseResult(await cli(['doctor']))
-    if (doctor.version !== runtime.version && !allowWorkerVersionMismatch) {
+    if (doctor.version !== runtime.version) {
       throw Error(`WORKER_VERSION_MISMATCH: existing Worker ${doctor.version}; finish its tasks, use --cli stop, and reload ${runtime.version}`)
     }
     return {...runtime, stateDir: options.stateDir, projectRoots: actualRoots}
