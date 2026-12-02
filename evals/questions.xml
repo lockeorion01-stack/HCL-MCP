@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<evaluation>
+  <qa_pair><question>在固定 eval-lab 夹具中，分页读取全部任务并查看各自计划，找出配置过 OSPF 的任务。综合运行配置与协议验收后，它的最终状态是什么？只返回原始状态字符串。</question><answer>partial</answer></qa_pair>
+  <qa_pair><question>在 eval-lab 中先识别包含 OSPF 的计划，再读取关联任务的验收项。配置存在是否使其必选邻居检查通过？只返回该邻居检查的原始状态。</question><answer>unknown</answer></qa_pair>
+  <qa_pair><question>在 eval-lab 中找到期望保存且配置了路由协议的任务，结合计划、协议检查和 saves 回执，计算实际发送过几次保存动作。只返回整数。</question><answer>0</answer></qa_pair>
+  <qa_pair><question>检查 eval-lab 全部任务的执行范围、完整验收标志和能力，是否存在一个任务已经证明真实 HCL 完整验收通过？只返回 true 或 false。</question><answer>false</answer></qa_pair>
+  <qa_pair><question>分页找到 eval-lab 两个任务并展开各自不可变计划，按步骤实际触及的 device_id 去重，总共有多少台设备？只返回整数。</question><answer>2</answer></qa_pair>
+  <qa_pair><question>在 eval-lab 的成功任务中，先确认计划创建了用户 VLAN，再查该计划端口步骤，哪一个 CLI 接口被设置为该 VLAN 的 access 口？只返回完整接口名。</question><answer>GigabitEthernet1/0/1</answer></qa_pair>
+  <qa_pair><question>在 eval-lab 中识别 VLAN 配置成功的任务，结合其计划和分页验收明细，统计通过的启动配置检查项数量，勿把运行配置重复计入。只返回整数。</question><answer>2</answer></qa_pair>
+  <qa_pair><question>找到 eval-lab 中包含新建 OSPF 的计划及其任务。虽然运行配置回读通过，但它为何没有进入保存阶段？只返回任务记录的稳定错误码。</question><answer>VERIFICATION_FAILED</answer></qa_pair>
+  <qa_pair><question>检查 eval-lab 的拓扑来源、能力和两个任务范围，判断这些配置与验收实际在哪一种后端执行。只返回 backend 的原始值。</question><answer>demo</answer></qa_pair>
+  <qa_pair><question>找到 eval-lab 中 VLAN 任务的变更前备份 evidence_ref，再读取对应证据元数据。原始备份是否加密保存？只返回 true 或 false。</question><answer>true</answer></qa_pair>
+</evaluation>

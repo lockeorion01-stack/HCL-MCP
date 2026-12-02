@@ -1,0 +1,14 @@
+schema_version: "1.0"
+id: example-lab
+name: VLAN and routing configuration simulator
+backend: demo
+devices:
+  - id: sw1
+    name: SW1
+    model: demo-switch
+    interfaces: [GigabitEthernet1/0/1, GigabitEthernet1/0/2]
+  - id: r1
+    name: R1
+    model: demo-router
+    interfaces: [GigabitEthernet0/0, GigabitEthernet0/1]
+allowed_test_networks: [10.10.10.0/24]

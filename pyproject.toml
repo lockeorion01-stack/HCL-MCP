@@ -1,0 +1,35 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "hcl-mcp-workbench"
+version = "0.1.0"
+description = "Local-first H3C HCL lab planning, controlled execution and evidence"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+  "mcp==2.3.0", "pydantic>=2.12,<3", "PyYAML>=6,<7",
+  "filelock>=3.18,<4", "cryptography>=44,<50", "configobj>=5.0.9,<6",
+]
+
+[project.optional-dependencies]
+live = ["netmiko>=4.6,<5", "keyring>=25,<27", "psutil>=6,<8"]
+dev = ["pytest>=8,<10", "ruff>=0.14,<1"]
+
+[project.scripts]
+hcl-mcp = "hcl_mcp.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/hcl_mcp"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "B", "UP"]

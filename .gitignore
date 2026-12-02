@@ -1,0 +1,12 @@
+.venv/
+.tools/
+.pytest_cache/
+.ruff_cache/
+__pycache__/
+*.pyc
+*.egg-info/
+dist/
+build/
+.hcl-mcp/
+.demo-state/
+*.log

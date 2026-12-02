@@ -1,0 +1,19 @@
+# Copy to a .lab.yaml file under an allowed project root; replace with observed values.
+# This is an example, not a tested HCL compatibility profile.
+schema_version: "1.0"
+id: my-hcl-lab
+name: Operator-registered HCL lab
+backend: live
+devices:
+  - id: sw1
+    name: SW1
+    model: REPLACE_WITH_OBSERVED_MODEL
+    interfaces: [GigabitEthernet1/0/1]
+    endpoint:
+      transport: telnet
+      host: 127.0.0.1
+      port: 2001
+      console_pid: 12345
+      expected_sysname: SW1
+      expected_version: REPLACE_WITH_OBSERVED_VERSION_SUBSTRING
+allowed_test_networks: [10.10.10.0/24]
