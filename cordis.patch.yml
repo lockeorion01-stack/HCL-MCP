@@ -1,0 +1,4 @@
+- insert:
+    - id: hcl-mcp
+      name: dsh-hcl-mcp
+      config: {}

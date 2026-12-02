@@ -6,13 +6,15 @@
 
 **第一次使用请先阅读 [使用者指南](README_USER.md)**：按实际操作顺序介绍安装、演示、计划执行、MCP 接入、真实设备联调和常见问题。
 
+**DSH 用户请使用 [原生插件安装指南](docs/DSH.md)**。0.1.1 已增加 GitHub 插件入口和按需准备 Python 的启动器；已验证 DeepSeek Harness 0.2.2-rc.5。
+
 | 项目 | 当前版本/范围 |
 |---|---|
-| 项目版本 | `0.1.0` |
+| 项目版本 | `0.1.1` |
 | 运行环境 | Python `3.12+`；主要验证环境为 Windows x64 |
 | MCP SDK | 官方 Python SDK `mcp==2.3.0` |
-| 接入方式 | 本地 stdio + 单实例 Worker |
-| 软件测试 | 53 项通过；详见 [验证记录](docs/VALIDATION.md) |
+| 接入方式 | DSH 原生插件 / 本地 stdio + 单实例 Worker |
+| 软件测试 | Python 53 项、Node 11 项；[DSH 适配验证](docs/DSH_VALIDATION.md) |
 | 真实 HCL 验收 | 尚未完成，兼容性保持 `unverified` |
 
 **演示后端只模拟配置状态。真实 HCL、协议与业务连通性必须有独立观测，不能由演示通过推断。**
@@ -64,6 +66,19 @@ flowchart TD
 命令发送后失去确认时，任务进入 `needs_attention`，先核对实际状态，再决定恢复或重新规划。
 
 ## 快速开始
+
+### DSH 原生插件安装
+
+在 DSH 的 GitHub 插件安装入口使用：
+
+```text
+https://github.com/lockeorion01-stack/HCL-MCP.git#v0.1.1
+```
+
+包名应为 `dsh-hcl-mcp`，版本为 `0.1.1`。首次启用时自动准备托管 Python、登记配置模拟实验并注册 16 个工具；不会自动授权或执行设备变更。
+旧的 `HCL-MCP.git 0.0.0` 条目应更新到新版本。详情、配置和本地授权方式见 [DSH 安装指南](docs/DSH.md)。
+
+### 源码与通用 MCP 客户端
 
 在 Windows PowerShell 中获取代码并安装：
 
@@ -224,6 +239,7 @@ probes:
 只读 Agent 评估任务见 `evals/questions.xml`，固定夹具与验证方法见 `evals/README.md`。
 
 实现与原设计的对应关系、进程恢复边界、错误码与待联调项见 [实现说明](docs/IMPLEMENTATION.md)。
+DSH 适配检查可运行 `node --test test-dsh/*.test.mjs`、`node scripts/check-dsh-package.mjs` 和 `node scripts/check-dsh-host.mjs`。
 
 ## 项目结构
 

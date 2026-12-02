@@ -10,3 +10,6 @@ build/
 .hcl-mcp/
 .demo-state/
 *.log
+node_modules/
+.pnpm-store/
+*.tgz

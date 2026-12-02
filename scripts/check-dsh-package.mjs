@@ -1,0 +1,33 @@
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { readFile } from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
+import { join } from 'node:path'
+
+const root = fileURLToPath(new URL('../', import.meta.url))
+const pkg = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'))
+assert.equal(pkg.name, 'dsh-hcl-mcp')
+assert.notEqual(pkg.version, '0.0.0')
+assert.equal(pkg.dsh.bundle.patch, './cordis.patch.yml')
+const patch = await readFile(join(root, 'cordis.patch.yml'), 'utf8')
+assert.ok(patch.includes('name: ' + pkg.name))
+assert.equal(pkg.scripts.postinstall, undefined)
+const executable = process.platform === 'win32' ? 'cmd.exe' : 'npm'
+// No user-controlled shell text: the Windows command is a fixed npm invocation.
+const args = process.platform === 'win32' ? ['/d', '/s', '/c', 'npm.cmd pack --ignore-scripts --dry-run --json'] : ['pack', '--ignore-scripts', '--dry-run', '--json']
+const packed = spawnSync(executable, args, {cwd: root, encoding: 'utf8', windowsHide: true, timeout: 60000})
+assert.equal(packed.status, 0, packed.stderr)
+const info = JSON.parse(packed.stdout)[0]
+const paths = new Set(info.files.map(item => item.path))
+for (const file of ['index.js', 'package.json', 'cordis.patch.yml', 'dsh/launcher.mjs',
+  'dsh/runtime.mjs', 'dsh/mutex.ps1', 'dsh/archive.ps1', 'src/hcl_mcp/server.py',
+  'src/hcl_mcp/__main__.py', 'pyproject.toml', 'uv.lock', 'examples/demo.lab.yaml']) {
+  assert.ok(paths.has(file), 'Missing required package file: ' + file)
+}
+for (const path of paths) {
+  assert.ok(!/(^|\/)(?:\.hcl-mcp|\.demo-state|\.venv|\.tools|node_modules|__pycache__)(\/|$)/.test(path), path)
+  assert.ok(!/\.(?:pyc|key|pem|db|bin|log)$/.test(path), path)
+}
+console.log(JSON.stringify({name: pkg.name, version: pkg.version, files: paths.size,
+  bundle_valid: true, runtime_files_complete: true, private_state_excluded: true,
+  packed_bytes: info.size, unpacked_bytes: info.unpackedSize}))
