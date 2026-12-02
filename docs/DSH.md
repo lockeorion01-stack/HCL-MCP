@@ -155,6 +155,7 @@ pnpm exec hcl-mcp-dsh --cli register 'D:\HCL-Labs\campus.lab.yaml'
 |---|---|
 | 仍显示 `0.0.0` 或看不到知识库工具 | 核对安装来源是否锁定旧版本，更新到 `v0.1.3` 后重新启用 |
 | pnpm 已完成但没有工具 | 核对包版本、bundle 是否在当前 profile 启用，再检查 Python 准备与握手日志 |
+| pnpm 升级完成后提示 `Issues with peer dependencies found` | 在安装插件的 profile 目录运行 `pnpm peers check`，查看警告对应的包。若日志显示 `+ dsh-hcl-mcp 0.1.3` 和 `Done`，可以继续启用插件并验证离线查询。 |
 | 下载慢或超时 | 安装包下载与 Python 准备是两个阶段；按具体失败阶段排查网络，避免误判为工具已注册 |
 | `UV_CHECKSUM_MISMATCH` | 归档未通过完整性检查，不会执行；检查网络/代理并重新准备 |
 | `RUNTIME_NOT_READY` | `autoSetup` 被关闭且无可用托管环境，启用自动准备或指定已有解释器 |
@@ -163,6 +164,8 @@ pnpm exec hcl-mcp-dsh --cli register 'D:\HCL-Labs\campus.lab.yaml'
 | `serverName ... already in use` | 存在另一个 `hcl` MCP 实例，停用旧实例或修改命名空间 |
 | `STATE_ROOTS_MISMATCH` | 配置目录与已有授权范围不同，核对后选择准确状态或新目录 |
 | 缺少计划授权 | 在本地为准确计划创建 grant，不由 AI 自动批准 |
+
+启用后，查看日志是否出现 `[hcl-mcp] Starting MCP stdio; core 0.1.3`，再让 Agent 调用 `mcp__hcl__hcl_search_commands` 查询“Trunk 放行 VLAN 20 和 30”。工具返回 `port trunk permit vlan <vlan-id-list>` 的语法和对应视图，即可确认离线知识库已加载。
 
 停止当前状态对应的 Worker：
 
