@@ -30,7 +30,10 @@ class CanvasDevice(Model):
 
 class CanvasEnd(Model):
     device: Identifier
-    port: NativePort
+    port: NativePort | None = Field(
+        default=None,
+        description="Optional native canvas port. Omit to allocate a compatible unused data port during preview.",
+    )
 
 
 class CanvasLink(Model):
@@ -98,6 +101,8 @@ class ProjectRequest(ProjectCatalog):
             for end in (link.a, link.b):
                 if end.device not in devices:
                     raise ValueError("Link references an unknown device")
+                if end.port is None:
+                    continue
                 key = (end.device, end.port)
                 if key in used:
                     raise ValueError("Native port is already connected")

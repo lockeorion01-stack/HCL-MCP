@@ -1,6 +1,6 @@
 {
   "name": "dsh-hcl-mcp",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "H3C HCL workbench for DeepSeek Harness: managed Python runtime, MCP tools, controlled plans and evidence",
   "type": "module",
   "main": "./index.js",

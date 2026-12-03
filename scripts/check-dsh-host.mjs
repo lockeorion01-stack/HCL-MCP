@@ -79,6 +79,7 @@ async function verify() {
     const prompt = await context.systemPrompt.assemble()
     const serverSection = prompt.sections.find(section => section.name === 'mcp:hcl')
     assert.match(serverSection?.text || '', /first use hcl_search_commands/)
+    assert.match(serverSection.text, /画拓扑/)
     const lookup = unwrap(await invoke('hcl_search_commands', {query: '交换机互联要放行 VLAN 20 和 30', limit: 1}))
     assert.equal(lookup.items[0].id, 'trunk')
     assert.equal(lookup.items[0].automation, 'plan_template')
@@ -90,6 +91,20 @@ async function verify() {
     assert.ok(Number.isSafeInteger(initialEnvironment.worker_pid))
     const projectCatalog = unwrap(await invoke('hcl_get_project_catalog', {}))
     assert.equal(projectCatalog.format, 'hcl-net-3.0.1')
+    const agentRequest = {name: 'Office network', directory_name: 'office-network',
+      target_version: '5.10.4', output_parent: initialEnvironment.project_roots[0],
+      devices: [['R1', 'MSR36-20'], ['SW1', 'S5820V2-54QS-GE'], ['PC1', 'PC'], ['PC2', 'PC']]
+        .map(([name, model]) => ({id: name, name, model})),
+      links: [['R1', 'SW1'], ['SW1', 'PC1'], ['SW1', 'PC2']]
+        .map(([a, b]) => ({a: {device: a}, b: {device: b}}))}
+    const agentPreview = unwrap(await invoke('hcl_preview_project', agentRequest))
+    const agentProject = unwrap(await invoke('hcl_create_project', {...agentRequest, request_digest: agentPreview.request_digest}))
+    const agentCheck = unwrap(await invoke('hcl_validate_project_file', {project_file: agentProject.project_file,
+      expected_version: '5.10.4', expected_topology_digest: agentPreview.topology_digest, expected_sha256: agentProject.file_sha256}))
+    assert.equal(agentCheck.valid, true)
+    assert.deepEqual([agentCheck.device_count, agentCheck.link_count], [4, 3])
+    assert.deepEqual(agentPreview.links, agentProject.links)
+    await access(agentProject.svg_path)
     const projectRequest = JSON.parse(await readFile(join(pluginRoot, 'examples', 'campus-5.10.4.json'), 'utf8'))
     projectRequest.output_parent = join(stateDir, 'labs')
     const projectPreview = unwrap(await invoke('hcl_preview_project', projectRequest))
@@ -180,6 +195,7 @@ async function verify() {
       python_package_path: initialEnvironment.package_path,
       python_executable: initialEnvironment.python_executable,
       offline_command_reference_verified: true, command_guidance_in_system_prompt: true,
+      drawing_guidance_in_system_prompt: true, drawing_with_automatic_ports_verified: true,
       native_project_generation_verified: true, native_project_overwrite_rejected: true,
       native_project_file_validation: {version: verified.version, devices: verified.device_count, links: verified.link_count,
         catalog_verified: verified.catalog_verified, topology_digest: verified.topology_digest},

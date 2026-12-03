@@ -50,6 +50,54 @@ def build(service, request):
     return service.create_project(**request, request_digest=result["request_digest"])
 
 
+def test_agent_links_choose_free_matching_ports(service, request_data):
+    request = request_data | {
+        "links": [
+            {"a": {"device": "sw1"}, "b": {"device": "sw2"}},
+            {"a": {"device": "sw1"}, "b": {"device": "pc"}},
+            {"a": {"device": "sw1", "port": "XGE_0/49"}, "b": {"device": "sw2"}},
+            {"a": {"device": "sw1", "port": "GE_0/1"}, "b": {"device": "sw2", "port": "GE_0/3"}},
+        ]
+    }
+    original = copy.deepcopy(request)
+    preview = service.preview_project(**request)
+    assert request == original
+    assert [(link["a"]["port"], link["b"]["port"]) for link in preview["links"]] == [
+        ("GE_0/3", "GE_0/1"),
+        ("GE_0/2", "GE_0/1"),
+        ("XGE_0/49", "XGE_0/49"),
+        ("GE_0/1", "GE_0/3"),
+    ]
+    assert service.preview_project(**request) == preview
+    with pytest.raises(DomainError, match="differs from preview"):
+        service.create_project(
+            **(request | {"links": preview["links"]}), request_digest=preview["request_digest"]
+        )
+    result = build(service, request)
+    assert (
+        result["links"] == preview["links"]
+        and result["request_digest"] == preview["request_digest"]
+    )
+    checked = service.validate_project_file(
+        project_file=result["project_file"], expected_topology_digest=preview["topology_digest"]
+    )
+    assert checked["valid"] and checked["link_count"] == 4
+
+
+@pytest.mark.parametrize(
+    "links",
+    [
+        [{"a": {"device": "pc"}, "b": {"device": sw}} for sw in ("sw1", "sw2")],
+        [{"a": {"device": "sw1", "port": "XGE_0/49"}, "b": {"device": "pc"}}],
+    ],
+)
+def test_agent_unsatisfiable_ports_fail_before_writing(service, request_data, links):
+    with pytest.raises(DomainError) as error:
+        service.preview_project(**(request_data | {"links": links}))
+    assert error.value.code == "NO_COMPATIBLE_FREE_PORT"
+    assert not (Path(request_data["output_parent"]) / request_data["directory_name"]).exists()
+
+
 def test_native_wire_format_and_exact_readback(service, request_data):
     before = set(Path(request_data["output_parent"]).iterdir())
     preview = service.preview_project(**request_data)

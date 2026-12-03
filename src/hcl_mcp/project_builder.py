@@ -24,6 +24,69 @@ from hcl_mcp.projects import inspect_hcl
 from hcl_mcp.storage import digest
 
 
+def _allocate_ports(links, ports_by_device):
+    # Reserve explicit endpoints across the entire request before allocating any links.
+    used = {device: set() for device in ports_by_device}
+    for link in links:
+        for end in (link.a, link.b):
+            if end.port is None:
+                continue
+            if end.port not in ports_by_device[end.device]:
+                raise DomainError(
+                    "UNSUPPORTED_NATIVE_PORT",
+                    "Port is outside the model catalog",
+                    device=end.device,
+                    port=end.port,
+                )
+            used[end.device].add(end.port)
+
+    def available(end, family):
+        if end.port is not None:
+            return end.port
+        return next(
+            (
+                p
+                for p in ports_by_device[end.device]
+                if p.startswith(family + "_") and p not in used[end.device]
+            ),
+            None,
+        )
+
+    def families_for(link):
+        fixed = link.a.port or link.b.port
+        if fixed:
+            return (fixed.split("_", 1)[0],)
+        return tuple(
+            family
+            for family in ("GE", "XGE", "FGE")
+            if available(link.a, family) and available(link.b, family)
+        )
+
+    # Single-speed access links take precedence over multi-speed uplinks.
+    # Sorting is stable, so equivalent requests produce the same port assignments.
+    incomplete = [link for link in links if link.a.port is None or link.b.port is None]
+    incomplete.sort(
+        key=lambda link: (len(families_for(link)), link.a.port is None and link.b.port is None)
+    )
+    for link in incomplete:
+        families = families_for(link)
+        for family in families:
+            a, b = available(link.a, family), available(link.b, family)
+            if a is not None and b is not None:
+                link.a.port, link.b.port = a, b
+                used[link.a.device].add(a)
+                used[link.b.device].add(b)
+                break
+        else:
+            raise DomainError(
+                "NO_COMPATIBLE_FREE_PORT",
+                "No unused compatible native ports for this link",
+                a=link.a.device,
+                b=link.b.device,
+                families=list(families),
+            )
+
+
 def _prepare(settings, raw):
     request = ProjectRequest.model_validate(raw)
     selected = profile(request.target_version)
@@ -48,16 +111,9 @@ def _prepare(settings, raw):
                 "Use hcl_get_project_catalog for observed models",
                 model=device.model,
             )
-    devices = {d.id: d for d in request.devices}
-    for link in request.links:
-        for end in (link.a, link.b):
-            if end.port not in models[devices[end.device].model]["ports"]:
-                raise DomainError(
-                    "UNSUPPORTED_NATIVE_PORT",
-                    "Port is outside the observed model subset",
-                    device=end.device,
-                    port=end.port,
-                )
+    original_request = request.model_dump(mode="json")
+    auto_ports = any(link.a.port is None or link.b.port is None for link in request.links)
+    _allocate_ports(request.links, {d.id: models[d.model]["ports"] for d in request.devices})
     # Explicit placements reserve their canvas area; automatic nodes skip those areas.
     positions = {}
     for d in request.devices:
@@ -97,7 +153,12 @@ def _prepare(settings, raw):
         {
             "target_version": request.target_version,
             "profile": selected,
-            "request": request.model_dump(mode="json"),
+            "request": original_request,
+            **(
+                {"resolved_links": [link.model_dump() for link in request.links]}
+                if auto_ports
+                else {}
+            ),
             "devices": topology,
         }
     )
@@ -371,7 +432,7 @@ def generate(settings, raw):
                     for p in temporary.iterdir()
                     if p.is_file()
                 }
-                receipt = preview(settings, request.model_dump()) | {
+                receipt = preview(settings, args.model_dump(exclude={"request_digest"})) | {
                     "status": "generated",
                     "structure_verified": True,
                     "file_sha256": validation["file_sha256"],
