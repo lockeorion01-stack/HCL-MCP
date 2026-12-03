@@ -1,6 +1,6 @@
 {
   "name": "dsh-hcl-mcp",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "description": "H3C HCL workbench for DeepSeek Harness: managed Python runtime, MCP tools, controlled plans and evidence",
   "type": "module",
   "main": "./index.js",
@@ -21,7 +21,7 @@
   },
   "dependencies": {"@deepseek-ai/schemastery": "3.19.0"},
   "dsh": {"bundle": {"patch": "./cordis.patch.yml", "platforms": ["win32"]}},
-  "files": ["index.js", "cordis.patch.yml", "dsh/*.mjs", "dsh/*.ps1", "dsh/*.py", "src/hcl_mcp/**/*.py", "src/hcl_mcp/command_reference.yaml", "examples", "pyproject.toml", "uv.lock", "README.md", "README_USER.md", "CHANGELOG.md", "docs", "scripts/bootstrap.ps1"],
+  "files": ["index.js", "cordis.patch.yml", "dsh/*.mjs", "dsh/*.ps1", "dsh/*.py", "src/hcl_mcp/**/*.py", "src/hcl_mcp/command_reference.yaml", "examples", "pyproject.toml", "uv.lock", "README.md", "README_USER.md", "CHANGELOG.md", "docs/DSH.md", "docs/DSH_VALIDATION.md", "docs/IMPLEMENTATION.md", "docs/LAB_RUNS.md", "docs/MCP_API.md", "docs/NATIVE_PROJECTS.md", "docs/VALIDATION.md", "scripts/bootstrap.ps1"],
   "scripts": {
     "test": "node --test test-dsh/*.test.mjs",
     "check:package": "node scripts/check-dsh-package.mjs",

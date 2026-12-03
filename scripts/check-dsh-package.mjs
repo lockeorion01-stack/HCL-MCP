@@ -19,6 +19,7 @@ const packed = spawnSync(executable, args, {cwd: root, encoding: 'utf8', windows
 assert.equal(packed.status, 0, packed.stderr)
 const info = JSON.parse(packed.stdout)[0]
 const paths = new Set(info.files.map(item => item.path))
+assert.ok(!paths.has('docs/UNATTENDED_LAB_PLAN.md'), 'Local planning draft must not be distributed')
 for (const file of ['index.js', 'package.json', 'cordis.patch.yml', 'dsh/launcher.mjs',
   'dsh/runtime.mjs', 'dsh/mutex.ps1', 'dsh/archive.ps1', 'src/hcl_mcp/server.py',
   'dsh/maintenance.mjs', 'dsh/maintenance.py', 'dsh/connection.mjs',
@@ -35,5 +36,5 @@ for (const path of paths) {
   assert.ok(!/\.(?:pyc|key|pem|db|bin|log)$/.test(path), path)
 }
 console.log(JSON.stringify({name: pkg.name, version: pkg.version, files: paths.size,
-  bundle_valid: true, runtime_files_complete: true, private_state_excluded: true,
+  bundle_valid: true, runtime_files_complete: true, private_state_excluded: true, local_draft_excluded: true,
   packed_bytes: info.size, unpacked_bytes: info.unpackedSize}))

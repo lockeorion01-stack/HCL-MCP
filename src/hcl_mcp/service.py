@@ -62,15 +62,19 @@ class Service:
                     },
                 )
 
-    def _lab(self, lab_id):
+    def _load_lab(self, lab_id):
         lab = Lab.model_validate(self.store.get("lab", lab_id))
+        actual = None
         if lab.source_ref:
             actual = inspect_hcl(self.settings, lab.source_ref)
             if actual["project_hash"] != lab.source_revision:
                 raise DomainError(
                     "PROJECT_STALE", "HCL source files changed; re-register and replan"
                 )
-        return lab
+        return lab, actual
+
+    def _lab(self, lab_id):
+        return self._load_lab(lab_id)[0]
 
     def _backend(self, lab):
         if self.backend_factory:
@@ -124,22 +128,18 @@ class Service:
         }
 
     def get_topology(self, lab_id):
-        lab = self._lab(lab_id)
+        lab, project = self._load_lab(lab_id)
         result = {
             "lab": lab.model_dump(mode="json"),
             "source": "registered_manifest",
             "runtime_verified": False,
         }
-        try:
-            project = self.store.get("project", lab_id)
+        if project:
             result.update(
                 native_links=project["native_links"],
-                native_devices=project.get("native_devices", []),
+                native_devices=project["native_devices"],
                 source="hcl_project_files",
             )
-        except DomainError as exc:
-            if exc.code != "NOT_FOUND":
-                raise
         return result
 
     def get_capabilities(self, lab_id):

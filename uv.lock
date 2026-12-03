@@ -270,7 +270,7 @@ wheels = [
 
 [[package]]
 name = "hcl-mcp-workbench"
-version = "0.1.7"
+version = "0.1.8"
 source = { editable = "." }
 dependencies = [
     { name = "configobj" },

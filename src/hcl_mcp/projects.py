@@ -38,7 +38,18 @@ def inspect_hcl(settings: Settings, raw):
             raise DomainError("PROJECT_FORMAT", "Expected exactly one .net file")
         path = settings.allowed_path(candidates[0])
     metadata_path = settings.allowed_path(path.parent / "project.json")
-    metadata = json.loads(read_text(metadata_path))
+    try:
+        metadata = json.loads(read_text(metadata_path))
+    except (ValueError, UnicodeError) as exc:
+        raise DomainError("PROJECT_FORMAT", "Cannot parse project.json as UTF-8 JSON") from exc
+    if not isinstance(metadata, dict):
+        raise DomainError("PROJECT_FORMAT", "project.json must contain an object")
+    info = metadata.get("projectInfo", {})
+    if not isinstance(info, dict):
+        raise DomainError("PROJECT_FORMAT", "projectInfo must contain an object")
+    title = info.get("name", path.stem)
+    if not isinstance(title, str) or not 1 <= len(title) <= 120:
+        raise DomainError("PROJECT_FORMAT", "Project name must contain 1..120 characters")
     rows = metadata.get("deviceInfoList")
     if not isinstance(rows, list) or not all(isinstance(r, dict) for r in rows):
         raise DomainError("PROJECT_FORMAT", "project.json needs deviceInfoList objects")
@@ -93,7 +104,7 @@ def inspect_hcl(settings: Settings, raw):
     project_hash = digest({"metadata": metadata, "net": config.dict()})
     lab = Lab(
         id=key,
-        name=metadata.get("projectInfo", {}).get("name", path.stem),
+        name=title,
         backend="live",
         devices=devices,
         source_ref=str(path),
@@ -137,6 +148,7 @@ def register(settings, store, raw, *, replace=False):
                     "PROJECT_STALE", "Manifest source_revision does not match project"
                 )
             lab.source_revision = project["project_hash"]
+            result = project
     try:
         with FileLock(str(settings.home / ("lab-" + digest(lab.id)[:24] + ".lock")), timeout=0):
             with store.connection() as db:
@@ -174,6 +186,8 @@ def register(settings, store, raw, *, replace=False):
                         "INSERT OR REPLACE INTO objects VALUES (?,?,?,?,?)",
                         ("project", lab.id, lab.id, canonical(result), now()),
                     )
+                else:
+                    db.execute("DELETE FROM objects WHERE kind='project' AND id=?", (lab.id,))
     except Timeout as exc:
         raise DomainError("LAB_BUSY", "Cannot replace a lab during device interaction") from exc
     return lab.model_dump(mode="json")

@@ -1,5 +1,14 @@
 # 更新记录
 
+## 0.1.8 — 2026-12-03
+
+- 校验 `project.json` 顶层、`projectInfo` 和名称的类型；损坏元数据返回 `PROJECT_FORMAT`，工程发现按项目隔离，避免一个坏工程阻断整个列表。
+- 原生拓扑直接使用本次校验的源文件，修复旧登记缓存缺少坐标、manifest 登记缺少连线，以及替换登记后残留旧拓扑的问题。
+- 输出父目录不存在或不是目录时返回明确的 `OUTPUT_PARENT_INVALID`，保留授权根与目录链接校验。
+- SVG 对长设备名和中英文注释换行，视口覆盖文字范围；同一设备对的多条链路采用独立曲线和标签。原生 `.net` 保留原始文本及端口引用。
+- npm 文档采用明确清单，Python 源码包排除本地无人值守规划稿，包检查新增对应断言。
+- 新增 11 项针对性回归；Python 全量 133 项、Node 27 项通过，浏览器验证长文本和横纵并行链路均无视口裁切。
+
 ## 0.1.7 — 2026-12-03
 
 - 新增 `hcl_get_project_catalog`、`hcl_preview_project`、`hcl_create_project`，合计 24 个 MCP 工具，CLI 对应 `project catalog/preview/create`。

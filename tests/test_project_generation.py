@@ -320,3 +320,108 @@ def test_cli_native_project_workflow(tmp_path, request_data):
         assert cli("topology", registered["id"])["native_devices"][0]["x"] == -260.0
     finally:
         WorkerClient(settings).stop()
+
+
+@pytest.mark.parametrize("metadata", [[], None, {"projectInfo": []}, {"projectInfo": {"name": []}}])
+def test_bad_metadata_is_isolated_from_project_listing(service, request_data, metadata):
+    healthy = build(service, request_data)
+    damaged = Path(request_data["output_parent"]) / "damaged"
+    damaged.mkdir()
+    (damaged / "bad.net").write_bytes(Path(healthy["project_file"]).read_bytes())
+    if isinstance(metadata, dict):
+        metadata["deviceInfoList"] = [{"resourceName": d["name"]} for d in request_data["devices"]]
+    (damaged / "project.json").write_text(json.dumps(metadata), encoding="utf-8")
+    with pytest.raises(DomainError) as error:
+        inspect_hcl(service.settings, damaged)
+    assert error.value.code == "PROJECT_FORMAT"
+    discovered = service.list_projects()["discovered"]
+    assert [p["path"] for p in discovered] == [healthy["project_file"]]
+
+
+def test_missing_output_parent_returns_actionable_error_through_mcp(service, request_data):
+    class Local:
+        def call(self, method, **params):
+            return service.dispatch(method, params)
+
+    async def scenario():
+        async with Client(create_server(service.settings, client=Local())) as client:
+            result = await client.call_tool(
+                "hcl_preview_project",
+                {
+                    "params": request_data
+                    | {"output_parent": str(Path(request_data["output_parent"]) / "not-created")}
+                },
+            )
+            assert result.is_error
+            assert "OUTPUT_PARENT_INVALID" in str(result.content)
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize("cache", ["legacy", "missing"])
+def test_topology_reads_verified_source_despite_legacy_cache(service, request_data, cache):
+    created = build(service, request_data)
+    lab = register(service.settings, service.store, created["project_directory"])
+    if cache == "legacy":
+        project = service.store.get("project", lab["id"])
+        project.pop("native_devices")
+        service.store.put("project", lab["id"], project, lab["id"], replace=True)
+    else:
+        with service.store.connection() as db:
+            db.execute("DELETE FROM objects WHERE kind='project' AND id=?", (lab["id"],))
+    actual = inspect_hcl(service.settings, created["project_file"])
+    topology = service.get_topology(lab["id"])
+    assert topology["native_devices"] == actual["native_devices"]
+    assert topology["native_links"] == actual["native_links"]
+
+
+def test_manifest_native_topology_and_replacement_have_current_source(service, request_data):
+    created = build(service, request_data)
+    actual = inspect_hcl(service.settings, created["project_file"])
+    lab = actual["lab"] | {"id": "mapped-lab"}
+    manifest = Path(request_data["output_parent"]) / "mapped.lab.yaml"
+    manifest.write_text(json.dumps(lab), encoding="utf-8")
+    register(service.settings, service.store, manifest)
+    topology = service.get_topology(lab["id"])
+    assert topology["native_links"] == actual["native_links"]
+    assert topology["native_devices"] == actual["native_devices"]
+    lab.update(source_ref=None, source_revision=None)
+    manifest.write_text(json.dumps(lab), encoding="utf-8")
+    register(service.settings, service.store, manifest, replace=True)
+    topology = service.get_topology(lab["id"])
+    assert topology["source"] == "registered_manifest"
+    assert "native_links" not in topology
+
+
+def test_parallel_links_have_distinct_svg_geometry(service, request_data):
+    request = copy.deepcopy(request_data)
+    request["links"].append(
+        {"a": {"device": "sw2", "port": "XGE_0/49"}, "b": {"device": "sw1", "port": "XGE_0/50"}}
+    )
+    created = build(service, request)
+    svg = ET.parse(created["svg_path"]).getroot()
+    ns = "{http://www.w3.org/2000/svg}"
+    paths = svg.findall(ns + "path")
+    assert len(paths) == 2
+    assert len({p.attrib["d"] for p in paths}) == 2
+    assert len(inspect_hcl(service.settings, created["project_file"])["native_links"]) == 3
+
+
+@pytest.mark.parametrize("note", ["W" * 300, "长注释" * 100])
+def test_long_labels_wrap_in_svg_and_preserve_native_text(service, request_data, note):
+    request = request_data | {
+        "devices": [{"id": "pc", "name": "W" * 64, "model": "PC"}],
+        "links": [],
+        "notes": [{"text": note, "x": 0, "y": 150}],
+    }
+    created = build(service, request)
+    svg = ET.parse(created["svg_path"]).getroot()
+    texts = svg.findall("{http://www.w3.org/2000/svg}text")
+    assert "".join(t.text for t in texts if float(t.attrib["y"]) >= 150) == note
+    assert max(len(t.text) for t in texts) <= 40
+    left, top, width, height = map(float, svg.attrib["viewBox"].split())
+    assert all(top <= float(t.attrib["y"]) <= top + height for t in texts)
+    assert width <= 600
+    assert height > 250
+    config = ConfigObj(created["project_file"], encoding="utf-8", list_values=True)
+    assert config["GNS3-DATA"]["NOTE 1"]["text"] == note

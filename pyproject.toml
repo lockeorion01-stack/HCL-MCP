@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "hcl-mcp-workbench"
-version = "0.1.7"
+version = "0.1.8"
 description = "Local-first H3C HCL lab planning, controlled execution and evidence"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -22,6 +22,9 @@ hcl-mcp = "hcl_mcp.cli:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/hcl_mcp"]
+
+[tool.hatch.build.targets.sdist]
+exclude = ["/docs/UNATTENDED_LAB_PLAN.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -13,6 +13,8 @@ import math
 import os
 import shutil
 import tempfile
+import unicodedata
+from collections import defaultdict
 from copy import deepcopy
 from pathlib import Path
 from xml.etree import ElementTree as ET
@@ -77,7 +79,12 @@ def _prepare(settings, raw):
         raise DomainError(
             "OUTPUT_PARENT_INVALID", "output_parent must be an absolute directory path"
         )
-    parent = settings.allowed_path(request.output_parent)
+    try:
+        parent = settings.allowed_path(request.output_parent)
+    except (FileNotFoundError, NotADirectoryError) as exc:
+        raise DomainError(
+            "OUTPUT_PARENT_INVALID", "Create output_parent as an authorized directory first"
+        ) from exc
     if not parent.is_dir():
         raise DomainError("OUTPUT_PARENT_INVALID", "output_parent must be an existing directory")
     request.output_parent = str(parent)
@@ -205,33 +212,10 @@ def _net(request, target, devices, request_digest):
 def _svg(devices, links, notes):
     ET.register_namespace("", "http://www.w3.org/2000/svg")
     ns = "{http://www.w3.org/2000/svg}"
-    points = [(d["x"], d["y"]) for d in devices] + [(n.x, n.y) for n in notes]
-    left, top = min(x for x, _ in points) - 130, min(y for _, y in points) - 80
-    width, height = max(x for x, _ in points) - left + 160, max(y for _, y in points) - top + 100
-    root = ET.Element(
-        ns + "svg",
-        {
-            "viewBox": f"{left} {top} {width} {height}",
-            "width": str(width),
-            "height": str(height),
-            "role": "img",
-            "aria-label": "Offline HCL topology preview",
-        },
-    )
-    ET.SubElement(
-        root,
-        ns + "rect",
-        {
-            "x": str(left),
-            "y": str(top),
-            "width": str(width),
-            "height": str(height),
-            "fill": "#ffffff",
-        },
-    )
-    by_id = {d["id"]: d for d in devices}
+    root = ET.Element(ns + "svg", {"role": "img", "aria-label": "Offline HCL topology preview"})
+    bounds = []
 
-    def text(x, y, value, size="12"):
+    def text(x, y, value, size=12):
         ET.SubElement(
             root,
             ns + "text",
@@ -239,50 +223,114 @@ def _svg(devices, links, notes):
                 "x": str(x),
                 "y": str(y),
                 "text-anchor": "middle",
-                "font-family": "sans-serif",
-                "font-size": size,
+                "font-family": "monospace",
+                "font-size": str(size),
                 "fill": "#172b4d",
             },
         ).text = value
+        # Conservative glyph bounds, including full-width CJK, rather than center points.
+        units = sum(2 if unicodedata.east_asian_width(c) in ("W", "F") else 1 for c in value)
+        half = units * size / 2
+        bounds.extend(((x - half, y - size), (x + half, y + size * 0.3)))
 
+    def lines(value, limit):
+        result, current, units = [], "", 0
+        for c in value:
+            width = 2 if unicodedata.east_asian_width(c) in ("W", "F") else 1
+            if current and units + width > limit:
+                result.append(current)
+                current, units = "", 0
+            current += c
+            units += width
+        return [*result, current]
+
+    by_id = {d["id"]: d for d in devices}
+    pairs = defaultdict(list)
     for link in links:
-        a, b = by_id[link.a.device], by_id[link.b.device]
-        ET.SubElement(
-            root,
-            ns + "line",
-            {
-                "x1": str(a["x"]),
-                "y1": str(a["y"]),
-                "x2": str(b["x"]),
-                "y2": str(b["y"]),
-                "stroke": "#64748b",
-                "stroke-width": "2",
-            },
-        )
-        text(
-            (a["x"] + b["x"]) / 2,
-            (a["y"] + b["y"]) / 2 - 10,
-            f"{link.a.port} ↔ {link.b.port}",
-            "10",
-        )
+        pairs[tuple(sorted((link.a.device, link.b.device)))].append(link)
+    for (first, second), group in pairs.items():
+        a, b = by_id[first], by_id[second]
+        ax, ay, bx, by = a["x"], a["y"], b["x"], b["y"]
+        length = math.hypot(bx - ax, by - ay)
+        nx, ny = -(by - ay) / length, (bx - ax) / length
+        labels = []
+        for link in group:
+            own, peer = (link.a, link.b) if link.a.device == first else (link.b, link.a)
+            labels.append(f"{own.port} ↔ {peer.port}")
+        # Separate both curves and their horizontal labels, even for vertical device pairs.
+        spacing = max(44, max(len(label) * 10 for label in labels) * abs(nx) + 24 * abs(ny))
+        for i, label in enumerate(labels):
+            offset = (i - (len(group) - 1) / 2) * spacing
+            mx, my = (ax + bx) / 2 + nx * offset, (ay + by) / 2 + ny * offset
+            stroke = {"stroke": "#64748b", "stroke-width": "2"}
+            if len(group) == 1:
+                ET.SubElement(
+                    root,
+                    ns + "line",
+                    {
+                        "x1": str(ax),
+                        "y1": str(ay),
+                        "x2": str(bx),
+                        "y2": str(by),
+                        **stroke,
+                    },
+                )
+            else:
+                cx, cy = (ax + bx) / 2 + nx * offset * 2, (ay + by) / 2 + ny * offset * 2
+                ET.SubElement(
+                    root,
+                    ns + "path",
+                    {
+                        "d": f"M {ax} {ay} Q {cx} {cy} {bx} {by}",
+                        "fill": "none",
+                        **stroke,
+                    },
+                )
+                bounds.append((cx, cy))
+            text(mx, my - 10, label, 10)
     for d in devices:
+        label = lines(d["name"], 18)
+        height = max(56, len(label) * 17 + 30)
+        x, y = d["x"], d["y"]
         ET.SubElement(
             root,
             ns + "rect",
             {
-                "x": str(d["x"] - 85),
-                "y": str(d["y"] - 28),
+                "x": str(x - 85),
+                "y": str(y - height / 2),
                 "width": "170",
-                "height": "56",
+                "height": str(height),
                 "rx": "6",
                 "fill": "#eff6ff",
                 "stroke": "#2563eb",
             },
         )
-        text(d["x"], d["y"] - 3, d["name"], "14")
-        text(d["x"], d["y"] + 17, d["model"], "11")
+        bounds.extend(((x - 85, y - height / 2), (x + 85, y + height / 2)))
+        for i, line in enumerate(label):
+            text(x, y - height / 2 + 20 + i * 17, line, 14)
+        text(x, y + height / 2 - 10, d["model"], 11)
     for note in notes:
-        text(note.x, note.y, note.text)
+        for i, line in enumerate(lines(note.text, 40)):
+            text(note.x, note.y + i * 18, line)
+    left, top = min(x for x, _ in bounds) - 30, min(y for _, y in bounds) - 30
+    width = max(x for x, _ in bounds) - left + 30
+    height = max(y for _, y in bounds) - top + 30
+    root.attrib.update(
+        viewBox=f"{left} {top} {width} {height}", width=str(width), height=str(height)
+    )
+    root.insert(
+        0,
+        ET.Element(
+            ns + "rect",
+            {
+                "x": str(left),
+                "y": str(top),
+                "width": str(width),
+                "height": str(height),
+                "fill": "#ffffff",
+            },
+        ),
+    )
     return ET.tostring(root, encoding="utf-8", xml_declaration=True)
 
 

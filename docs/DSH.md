@@ -1,8 +1,8 @@
 # 在 DeepSeek Harness 中安装 HCL-MCP
 
-> 0.1.7 新增原生 `.net` 工程目录查询、预览和生成，合计 24 个工具。操作见 [原生工程生成](NATIVE_PROJECTS.md)；保留启动重试修复。真实 HCL 生命周期尚未启用。
+> 0.1.8 修复损坏工程隔离、旧登记拓扑读取、输出目录报错和 SVG 预览，合计 24 个工具。操作见 [原生工程生成](NATIVE_PROJECTS.md)。真实 HCL 生命周期尚未启用。
 
-适用 **HCL-MCP 0.1.7**。验证宿主为 **DeepSeek Harness 0.2.2-rc.5，Windows x64**。
+适用 **HCL-MCP 0.1.8**。验证宿主为 **DeepSeek Harness 0.2.2-rc.5，Windows x64**。
 
 本版本随包提供离线命令知识库，可从 DSH 的 GitHub 插件入口安装。
 
@@ -13,7 +13,7 @@
 在 DSH 的插件安装入口使用这个固定版本地址：
 
 ```text
-https://github.com/lockeorion01-stack/HCL-MCP.git#v0.1.7
+https://github.com/lockeorion01-stack/HCL-MCP.git#v0.1.8
 ```
 
 也可使用主分支地址，但安装器可能将它锁定到某个提交，后续需要显式更新：
@@ -24,7 +24,7 @@ https://github.com/lockeorion01-stack/HCL-MCP.git
 
 如果之前的日志显示 `HCL-MCP.git 0.0.0`，该条目来自没有 DSH 包入口的旧提交。请在实际使用的 profile 中移除或更新旧条目，再安装上面的新版本；不要删除整个 profile 或本地实验数据。
 
-安装包为 **`dsh-hcl-mcp 0.1.7`**，宿主版本要求为 `0.2.2-rc.5`。
+安装包为 **`dsh-hcl-mcp 0.1.8`**，宿主版本要求为 `0.2.2-rc.5`。
 
 如果你之前手动配置过 `serverName: hcl` 的 MCP 客户端，请先停用旧实例，或者给新插件设置不同的 `serverName`，避免重复注册同一工具命名空间。
 
@@ -59,9 +59,9 @@ https://github.com/lockeorion01-stack/HCL-MCP.git
 
 | 看到的结果 | 说明 |
 |---|---|
-| pnpm 显示 `dsh-hcl-mcp 0.1.7` | npm 包已安装 |
+| pnpm 显示 `dsh-hcl-mcp 0.1.8` | npm 包已安装 |
 | `[hcl-mcp] Python runtime ready` | 本次已准备并验证托管 Python 环境；缓存命中时不必再次出现此行 |
-| `[hcl-mcp] Starting MCP stdio; core 0.1.7` | 开始启动协议服务 |
+| `[hcl-mcp] Starting MCP stdio; core 0.1.8` | 开始启动协议服务 |
 | DSH 工具列表出现 `mcp__hcl__hcl_...` | 该命名空间的工具已注册；仍需调用检查结果 |
 | 调用 `mcp__hcl__hcl_inspect_environment` 成功 | Python 服务与 DSH 工具调用链可用 |
 
@@ -103,7 +103,7 @@ toolCallTimeoutMs: 180000
 | 字段 | 说明 |
 |---|---|
 | `serverName` | 1–32 位字母、数字、下划线或连字符，默认 `hcl` |
-| `pythonExecutable` | 可选，已安装本项目 **0.1.7** 的解释器绝对路径，需自行准备该解释器的依赖 |
+| `pythonExecutable` | 可选，已安装本项目 **0.1.8** 的解释器绝对路径，需自行准备该解释器的依赖 |
 | `stateDir` | 状态目录绝对路径，空值使用默认目录 |
 | `runtimeDir` | 托管环境缓存绝对路径，空值使用默认目录 |
 | `projectRoots` | 新状态的工程授权目录绝对路径列表；启用演示时另包含本地演示目录 |
@@ -159,11 +159,11 @@ pnpm exec hcl-mcp-dsh --cli register 'D:\HCL-Labs\campus.lab.yaml'
 
 | 问题 | 处理方式 |
 |---|---|
-| 仍显示 `0.0.0` 或看不到知识库工具 | 核对安装来源是否锁定旧版本，更新到 `v0.1.7` 后按下述顺序停止旧实例、准备新版并重新连接 |
+| 仍显示 `0.0.0` 或看不到知识库工具 | 核对安装来源是否锁定旧版本，更新到 `v0.1.8` 后按下述顺序停止旧实例、准备新版并重新连接 |
 | pnpm 已完成但没有工具 | 核对包版本、bundle 是否在当前 profile 启用，再检查 Python 准备与握手日志 |
-| `Connection closed` / 初次握手失败 | 0.1.7 会在启动预算内进行有限重连；持续失败时查看其前面的启动器 stderr 日志，不能仅凭这条连接错误推断版本冲突 |
+| `Connection closed` / 初次握手失败 | 0.1.8 会在启动预算内进行有限重连；持续失败时查看其前面的启动器 stderr 日志，不能仅凭这条连接错误推断版本冲突 |
 | `MCP_STARTUP_FAILED` / `MCP_STARTUP_TIMEOUT` | 重试耗尽或总启动预算已耗尽；检查启动日志中的具体原因。缺失依赖、执行权限或旧 Worker 冲突需要分别处理，不能靠重试掩盖 |
-| pnpm 升级完成后提示 `Issues with peer dependencies found` | 在安装插件的 profile 目录运行 `pnpm peers check`，查看警告对应的包。若日志显示 `+ dsh-hcl-mcp 0.1.7` 和 `Done`，继续核对宿主兼容性、运行时与 Worker 版本，再验证离线查询。 |
+| pnpm 升级完成后提示 `Issues with peer dependencies found` | 在安装插件的 profile 目录运行 `pnpm peers check`，查看警告对应的包。若日志显示 `+ dsh-hcl-mcp 0.1.8` 和 `Done`，继续核对宿主兼容性、运行时与 Worker 版本，再验证离线查询。 |
 | 下载慢或超时 | 安装包下载与 Python 准备是两个阶段；按具体失败阶段排查网络，避免误判为工具已注册 |
 | `UV_CHECKSUM_MISMATCH` | 归档未通过完整性检查，不会执行；检查网络/代理并重新准备 |
 | `RUNTIME_NOT_READY` | `autoSetup` 被关闭且无可用托管环境，启用自动准备或指定已有解释器 |
@@ -177,7 +177,7 @@ pnpm exec hcl-mcp-dsh --cli register 'D:\HCL-Labs\campus.lab.yaml'
 | `STATE_ROOTS_MISMATCH` | 配置目录与已有授权范围不同，核对后选择准确状态或新目录 |
 | 缺少计划授权 | 在本地为准确计划创建 grant，不由 AI 自动批准 |
 
-启用后，查看日志是否出现 `[hcl-mcp] Starting MCP stdio; core 0.1.7`，再让 Agent 调用 `mcp__hcl__hcl_search_commands` 查询“Trunk 放行 VLAN 20 和 30”。工具返回 `port trunk permit vlan <vlan-id-list>` 的语法和对应视图，即可确认离线知识库已加载。
+启用后，查看日志是否出现 `[hcl-mcp] Starting MCP stdio; core 0.1.8`，再让 Agent 调用 `mcp__hcl__hcl_search_commands` 查询“Trunk 放行 VLAN 20 和 30”。工具返回 `port trunk permit vlan <vlan-id-list>` 的语法和对应视图，即可确认离线知识库已加载。
 
 先读取实际 profile 中的状态；有自定义路径时，下面每条命令均应使用相同的 `--state-dir`、`--runtime-dir` 和 `--python` 设置。启动器的路径参数须放在 `--cli` 前面：
 
@@ -212,9 +212,9 @@ pnpm exec hcl-mcp-dsh --diagnose
 
 ## 7. 本版本验证范围
 
-0.1.7 的回归、软件实验和托管宿主结果见 [适配验证记录](DSH_VALIDATION.md)。历史版本的记录独立保留。
+0.1.8 的回归、软件实验和托管宿主结果见 [适配验证记录](DSH_VALIDATION.md)。历史版本的记录独立保留。
 
-- 122 项 Python 测试。
+- 133 项 Python 测试。
 - 27 项 Node 适配器测试，包括互斥、校验、参数、初次连接重试与失败处理。
 - npm 打包、实际归档载入、托管 Python 启动和 DSH 桌面版 24 个工具入口检查。
 - DSH 实际调用本地命令查询，验证中文检索结果和 Agent 收到的查询指引。

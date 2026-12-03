@@ -1,6 +1,6 @@
 # HCL-MCP
 
-> 0.1.7 新增原生 `.net` 拓扑工程生成，合计 24 个 MCP 工具。设备、坐标、连线和 SVG 预览的用法见 [原生工程生成](docs/NATIVE_PROJECTS.md)；HCL GUI 打开及真实生命周期尚未验证。
+> 0.1.8 修复工程发现、旧登记拓扑读取和 SVG 预览问题，合计 24 个 MCP 工具。设备、坐标、连线和 SVG 预览的用法见 [原生工程生成](docs/NATIVE_PROJECTS.md)；HCL GUI 打开及真实生命周期尚未验证。
 
 **HCL MCP Workbench** 是面向 H3C HCL 网络实验的本地自动化工作台，将工程读取、Comware 配置规划、受控执行和实验验收接入 MCP 客户端。
 
@@ -8,15 +8,15 @@
 
 **第一次使用请先阅读 [使用者指南](README_USER.md)**：按实际操作顺序介绍安装、演示、计划执行、MCP 接入、真实设备联调和常见问题。
 
-**0.1.7 新增型号查询、拓扑预览和原生工程生成三个接口。** 支持已观察的 5 个型号、原生端口、自动或指定布局、双向连线、SVG 及哈希回执，生成新目录并拒绝覆盖。保留 0.1.6 的 DSH 启动重试修复和原有软件实验、配置规划、命令知识库。DSH 安装及升级步骤见 [原生插件安装指南](docs/DSH.md)。
+**0.1.8 完善原生工程生成和读取。** 损坏元数据按工程隔离，旧登记和 manifest 登记能读取已校验的原生拓扑；缺失输出目录返回明确错误。SVG 支持长名称、长注释换行和并行链路分离，安装包排除本地规划稿。原生工程生成自 0.1.7 引入，支持已观察的 5 个型号、原生端口、自动或指定布局、双向连线、SVG 及哈希回执，生成新目录并拒绝覆盖。DSH 安装及升级步骤见 [原生插件安装指南](docs/DSH.md)。
 
 | 项目 | 当前版本/范围 |
 |---|---|
-| 项目版本 | `0.1.7` |
+| 项目版本 | `0.1.8` |
 | 运行环境 | Python `3.12+`；主要验证环境为 Windows x64 |
 | MCP SDK | 官方 Python SDK `mcp==2.3.0` |
 | 接入方式 | DSH 原生插件 / 通用 MCP stdio + 单实例 Worker |
-| 软件测试 | Python 122 项、Node 27 项 · [DSH 适配验证](docs/DSH_VALIDATION.md) |
+| 软件测试 | Python 133 项、Node 27 项 · [DSH 适配验证](docs/DSH_VALIDATION.md) |
 | 真实 HCL 验收 | 尚未完成，兼容性保持 `unverified` |
 
 **演示后端只模拟配置状态。真实 HCL、协议与业务连通性必须有独立观测，不能由演示通过推断。**
@@ -78,10 +78,10 @@ flowchart TD
 在 DSH 的 GitHub 插件安装入口使用：
 
 ```text
-https://github.com/lockeorion01-stack/HCL-MCP.git#v0.1.7
+https://github.com/lockeorion01-stack/HCL-MCP.git#v0.1.8
 ```
 
-包名应为 `dsh-hcl-mcp`，版本为 `0.1.7`。首次启用时自动准备托管 Python、登记配置模拟实验并注册 24 个工具。软件实验 profile 和策略需另由本地操作者登记与授权。
+包名应为 `dsh-hcl-mcp`，版本为 `0.1.8`。首次启用时自动准备托管 Python、登记配置模拟实验并注册 24 个工具。软件实验 profile 和策略需另由本地操作者登记与授权。
 旧的 `HCL-MCP.git 0.0.0` 条目应更新到新版本。详情、配置和本地授权方式见 [DSH 安装指南](docs/DSH.md)。
 
 ### 源码与通用 MCP 客户端
@@ -220,7 +220,7 @@ $runtime = pnpm exec hcl-mcp-dsh --prepare | ConvertFrom-Json
 ### 连接验证与自研 Agent
 
 连接后会发现 24 个原始名称以 `hcl_` 开头的工具。客户端可能添加自己的命名空间，调用时以实际发现的名称为准。
-可调用 `hcl_search_commands` 验证离线查询，再用 `hcl_inspect_environment` 核对 Worker 版本为 `0.1.7`。
+可调用 `hcl_search_commands` 验证离线查询，再用 `hcl_inspect_environment` 核对 Worker 版本为 `0.1.8`。
 直接使用 Python 配置连接时，不经过 DSH 启动器的 Worker 版本检查；若仍连到旧 Worker，待已有任务结束后，用同一状态目录的本地 CLI 执行 `stop`，再重连。
 
 自研 Agent 的 MCP Client 需要完成初始化、`tools/list` 工具发现、将工具 schema 转成模型支持的工具定义，以及将模型调用桥接到 `tools/call` 并回传结果。保留工具的输入结构、结构化结果和错误状态。

@@ -102,6 +102,21 @@ async function verify() {
     assert.equal(nativeProject.link_count, 1)
     assert.match(await readFile(nativeProject.project_file, 'utf8'), /GE_0\/1 = PC1 GE_0\/1/)
     await access(nativeProject.svg_path)
+    const registeredNative = await cli(['register', nativeProject.project_directory])
+    const nativeTopology = unwrap(await invoke('hcl_get_topology', {lab_id: registeredNative.id}))
+    assert.equal(nativeTopology.native_devices.length, 2)
+    assert.equal(nativeTopology.native_links.length, 1)
+    assert.ok(nativeTopology.native_devices.every(device => Number.isFinite(device.x)))
+    const missingParent = await invoke('hcl_preview_project', {...projectRequest,
+      output_parent: join(stateDir, 'labs', 'missing-parent')})
+    assert.equal(missingParent.isError, true)
+    assert.match(JSON.stringify(missingParent), /OUTPUT_PARENT_INVALID/)
+    const damagedProject = join(stateDir, 'labs', 'damaged-metadata')
+    await mkdir(damagedProject)
+    await writeFile(join(damagedProject, 'bad.net'), await readFile(nativeProject.project_file))
+    await writeFile(join(damagedProject, 'project.json'), 'null')
+    const listing = unwrap(await invoke('hcl_list_projects', {}))
+    assert.ok(listing.discovered.some(project => project.path === nativeProject.project_file))
     const overwritten = await invoke('hcl_create_project', {...projectRequest,
       request_digest: projectPreview.request_digest})
     assert.equal(overwritten.isError, true)
@@ -165,6 +180,8 @@ async function verify() {
       python_executable: initialEnvironment.python_executable,
       offline_command_reference_verified: true, command_guidance_in_system_prompt: true,
       native_project_generation_verified: true, native_project_overwrite_rejected: true,
+      native_topology_readback_verified: true, damaged_project_isolated: true,
+      missing_parent_error_verified: true,
       hcl_gui_open_verified: false,
       demo_job: job.status, report_created: true, unload_and_reload_verified: true,
       worker_survives_reload_verified: true,
