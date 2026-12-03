@@ -1,5 +1,13 @@
 # DSH 原生适配验证记录
 
+## 1.0.0 工程生成和按路径校验 — 2026-12-03
+
+- Windows x64 的 DSH 0.2.2-rc.5 分别加载源码与 npm 打包产物。两次都发现 25 个工具，并通过 MCP 预览、生成、独立校验了 5.10.4 的 25 台设备和 34 条双向链路。源码与归档使用不同的托管 Python 目录，沿用软件实验的 36 项检查。
+- 使用日志中的模块三设备名与布线关系，通过本地 CLI 对实际交付的 .net 逐设备、逐端口比对。错误父节返回 DEVICE_PARENT_INVALID，在维持设备与链路数量时交换端口返回 TOPOLOGY_MISMATCH。单独的 .net 也可校验。
+- Python 全量 153 项、Node 全量 27 项通过。Ruff、锁文件和 npm 打包清单检查通过。本轮完成离线文件和插件宿主验收，HCL 5.10.4 桌面打开、保存、关闭并重开仍待目标机实测。
+
+本机回执位于 `.hcl-mcp/acceptance-1.0.0/` 下的 `validation.json`、`dsh-source.json` 和 `dsh-packed.json`。按路径复核的用法见 [原生工程生成与校验](NATIVE_PROJECTS.md)。
+
 ## 0.1.8 工程健壮性修复 — 2026-12-03
 
 - Python 全量回归 **133 passed**，新增 11 项工程回归；Node **27 passed**；Ruff 静态与格式检查通过。

@@ -2,20 +2,22 @@ from __future__ import annotations
 
 import hashlib
 import json
-import math
-import re
 from pathlib import Path
 
 import yaml
-from configobj import ConfigObj, ConfigObjError
 from filelock import FileLock, Timeout
 
 from hcl_mcp.config import Settings
 from hcl_mcp.errors import DomainError
 from hcl_mcp.models import Lab
+from hcl_mcp.project_files import (
+    MAX_PROJECT_BYTES,
+    analyze_net,
+    parse_net,
+    project_path,
+    read_bytes,
+)
 from hcl_mcp.storage import canonical, digest, now
-
-MAX_PROJECT_BYTES = 4 * 1024 * 1024
 
 
 def read_text(path):
@@ -31,12 +33,7 @@ def load_data(path: Path):
 
 def inspect_hcl(settings: Settings, raw):
     """Read the observed ConfigObj HCL format; never infer CLI port mappings."""
-    path = settings.allowed_path(raw)
-    if path.is_dir():
-        candidates = list(path.glob("*.net"))
-        if len(candidates) != 1:
-            raise DomainError("PROJECT_FORMAT", "Expected exactly one .net file")
-        path = settings.allowed_path(candidates[0])
+    path = project_path(settings, raw, allow_directory=True)
     metadata_path = settings.allowed_path(path.parent / "project.json")
     try:
         metadata = json.loads(read_text(metadata_path))
@@ -56,50 +53,22 @@ def inspect_hcl(settings: Settings, raw):
     names = [row.get("resourceName") for row in rows]
     if any(not isinstance(n, str) for n in names) or len(names) != len(set(names)):
         raise DomainError("PROJECT_FORMAT", "Invalid/duplicate metadata device name")
-    try:
-        config = ConfigObj(
-            read_text(path).splitlines(), interpolation=False, list_values=False, raise_errors=True
+    config = parse_net(read_bytes(path))
+    checked = analyze_net(config, require_canvas=False, metadata_names=names)
+    if checked["errors"]:
+        raise DomainError(
+            "PROJECT_FORMAT", checked["errors"][0]["message"], errors=checked["errors"]
         )
-    except ConfigObjError as exc:
-        raise DomainError("PROJECT_FORMAT", "Cannot parse HCL .net file") from exc
-    groups = [config[s] for s in config.sections if s.startswith("vbox ")]
-    if len(groups) != 1:
-        raise DomainError("PROJECT_FORMAT", "Expected one [vbox ...] group")
-    devices, native, links = [], {}, set()
-    for label in groups[0].sections:
-        matches = [name for name in names if label.endswith(" " + name)]
-        if len(matches) != 1:
-            raise DomainError("PROJECT_FORMAT", "Device metadata mapping is ambiguous")
-        name = matches[0]
-        fields = dict(groups[0][label])
-        try:
-            number = int(fields["device_id"])
-        except (KeyError, ValueError, TypeError) as exc:
-            raise DomainError("PROJECT_FORMAT", "Missing/invalid device_id") from exc
-        if number < 1 or number in [d["native_id"] for d in native.values()]:
-            raise DomainError("PROJECT_FORMAT", "Duplicate/invalid native device ID")
-        native[name] = {"native_id": number, "model": label[: -(len(name) + 1)], "fields": fields}
-        devices.append(
-            {
-                "id": f"device-{number}",
-                "name": name,
-                "model": label[: -(len(name) + 1)],
-                "interfaces": [],
-            }
-        )
-    port = re.compile(r"[A-Za-z][A-Za-z0-9_-]*(?:/\d+)+")
-    for name, item in native.items():
-        for key, value in item["fields"].items():
-            if not port.fullmatch(key) or not isinstance(value, str) or " " not in value:
-                continue
-            peer, peer_port = value.rsplit(" ", 1)
-            if peer not in native or not port.fullmatch(peer_port):
-                raise DomainError("PROJECT_FORMAT", f"Dangling link on {name}/{key}")
-            if native[peer]["fields"].get(peer_port) != f"{name} {key}":
-                raise DomainError("PROJECT_FORMAT", "Asymmetric HCL link")
-            links.add(tuple(sorted(((name, key), (peer, peer_port)))))
-    if not devices:
-        raise DomainError("PROJECT_FORMAT", "No vbox devices found")
+    canvas = [
+        {k: d[k] for k in ("name", "model", "native_id", "x", "y")}
+        for d in checked["native_devices"]
+    ]
+    if {d["name"] for d in canvas} != set(names):
+        raise DomainError("PROJECT_FORMAT", "Device names in project.json and .net differ")
+    devices = [
+        {"id": f"device-{d['native_id']}", "name": d["name"], "model": d["model"], "interfaces": []}
+        for d in canvas
+    ]
     key = "hcl-" + hashlib.sha256(str(path).encode()).hexdigest()[:16]
     project_hash = digest({"metadata": metadata, "net": config.dict()})
     lab = Lab(
@@ -110,22 +79,10 @@ def inspect_hcl(settings: Settings, raw):
         source_ref=str(path),
         source_revision=project_hash,
     )
-    canvas = []
-    for name, item in native.items():
-        position = {}
-        for axis in ("x", "y"):
-            try:
-                value = float(item["fields"].get(axis))
-                position[axis] = value if math.isfinite(value) else None
-            except (ValueError, TypeError):
-                position[axis] = None
-        canvas.append(
-            {"name": name, "model": item["model"], "native_id": item["native_id"], **position}
-        )
     return {
         "lab": lab.model_dump(mode="json"),
         "native_devices": canvas,
-        "native_links": [list(e) for e in sorted(links)],
+        "native_links": checked["native_links"],
         "project_hash": project_hash,
         "runtime_verified": False,
         "cli_mapping_verified": False,

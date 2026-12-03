@@ -1,9 +1,4 @@
-"""Offline HCL 3.0.1-style .net import writer; never starts HCL or a VM.
-
-Format observations: furoute/H3C-Networking-Virtual at
-12dd667692a4b98fbab8eea0f112c9b9b53467bc. See docs/NATIVE_PROJECTS.md.
-Only observed model/port spellings are advertised; this is not a full hardware catalog.
-"""
+"""Write offline HCL project files from a versioned canvas request."""
 
 from __future__ import annotations
 
@@ -15,7 +10,6 @@ import shutil
 import tempfile
 import unicodedata
 from collections import defaultdict
-from copy import deepcopy
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
@@ -23,58 +17,17 @@ from configobj import ConfigObj
 from filelock import FileLock, Timeout
 
 from hcl_mcp.errors import DomainError
+from hcl_mcp.project_catalog import NOTICE, profile
+from hcl_mcp.project_files import topology_digest, validate_file
 from hcl_mcp.project_models import ProjectGenerate, ProjectRequest
 from hcl_mcp.projects import inspect_hcl
 from hcl_mcp.storage import digest
 
-FORMAT = "hcl-net-3.0.1"
-CATALOG_VERSION = "observed-1"
-SOURCE = "https://github.com/furoute/H3C-Networking-Virtual/tree/12dd667692a4b98fbab8eea0f112c9b9b53467bc"
-CATALOG = {
-    "S6850": {
-        "slot0": "S5800 384",
-        "ports": [
-            "GE_0/1",
-            "GE_0/2",
-            "GE_0/3",
-            "GE_0/4",
-            "XGE_0/49",
-            "XGE_0/50",
-            "XGE_0/51",
-            "XGE_0/52",
-            "FGE_0/53",
-            "FGE_0/54",
-        ],
-    },
-    "S5820V2-54QS-GE": {"slot0": "S5800 384", "ports": ["GE_0/1", "GE_0/2", "GE_0/3"]},
-    "VSR-88": {"slot0": "MSR36 1024", "ports": ["GE_0/0", "GE_0/1", "GE_0/2"]},
-    "PC": {"slot0": "PC 250", "ports": ["GE_0/1"]},
-    "F1060": {
-        "slot0": "F1060 4096",
-        "ports": ["GE_0/0", "GE_0/20", "GE_0/21", "GE_0/22", "GE_0/23"],
-    },
-}
-NOTICE = (
-    "Offline native .net import artifacts only. HCL GUI opening, installed images, VM lifecycle, "
-    "CLI mappings and traffic are unverified. project.json is workbench companion metadata, "
-    "not a claimed complete vendor project schema. Import the .net file in HCL."
-)
-
-
-def catalog():
-    return {
-        "format": FORMAT,
-        "catalog_version": CATALOG_VERSION,
-        "models": [{"model": name, **deepcopy(fields)} for name, fields in CATALOG.items()],
-        "ports_scope": "observed_subset_only",
-        "format_source": SOURCE,
-        "hcl_runtime_verified": False,
-        "notice": NOTICE,
-    }
-
 
 def _prepare(settings, raw):
     request = ProjectRequest.model_validate(raw)
+    selected = profile(request.target_version)
+    models = selected["models"]
     if not Path(request.output_parent).is_absolute():
         raise DomainError(
             "OUTPUT_PARENT_INVALID", "output_parent must be an absolute directory path"
@@ -89,7 +42,7 @@ def _prepare(settings, raw):
         raise DomainError("OUTPUT_PARENT_INVALID", "output_parent must be an existing directory")
     request.output_parent = str(parent)
     for device in request.devices:
-        if device.model not in CATALOG:
+        if device.model not in models:
             raise DomainError(
                 "UNSUPPORTED_MODEL",
                 "Use hcl_get_project_catalog for observed models",
@@ -98,7 +51,7 @@ def _prepare(settings, raw):
     devices = {d.id: d for d in request.devices}
     for link in request.links:
         for end in (link.a, link.b):
-            if end.port not in CATALOG[devices[end.device].model]["ports"]:
+            if end.port not in models[devices[end.device].model]["ports"]:
                 raise DomainError(
                     "UNSUPPORTED_NATIVE_PORT",
                     "Port is outside the observed model subset",
@@ -138,24 +91,38 @@ def _prepare(settings, raw):
         | {"x": positions[d.id][0], "y": positions[d.id][1], "native_id": i + 1}
         for i, d in enumerate(request.devices)
     ]
+    for device in topology:
+        device["slot0"] = models[device["model"]]["slot0"]
     request_digest = digest(
         {
-            "format": FORMAT,
-            "catalog_version": CATALOG_VERSION,
-            "catalog": CATALOG,
+            "target_version": request.target_version,
+            "profile": selected,
             "request": request.model_dump(mode="json"),
             "devices": topology,
         }
     )
-    return request, parent / request.directory_name, topology, request_digest
+    names = {device.id: device.name for device in request.devices}
+    endpoints = [
+        ((names[link.a.device], link.a.port), (names[link.b.device], link.b.port))
+        for link in request.links
+    ]
+    return (
+        request,
+        parent / request.directory_name,
+        topology,
+        request_digest,
+        topology_digest(request.target_version, topology, endpoints),
+    )
 
 
 def preview(settings, raw):
-    request, target, devices, request_digest = _prepare(settings, raw)
+    request, target, devices, request_digest, expected_topology = _prepare(settings, raw)
     return {
-        "format": FORMAT,
-        "catalog_version": CATALOG_VERSION,
-        "format_source": SOURCE,
+        "target_version": request.target_version,
+        "format": "hcl-net-" + request.target_version,
+        "catalog_version": profile(request.target_version)["catalog_version"],
+        "format_source": profile(request.target_version)["format_source"],
+        "topology_digest": expected_topology,
         "project_directory": str(target),
         "project_file": str(target / (request.directory_name + ".net")),
         "destination_available": not os.path.lexists(target),
@@ -175,9 +142,15 @@ def _net(request, target, devices, request_digest):
     # Quoting is essential for canvas notes containing #, commas or quotes.
     config = ConfigObj(interpolation=False, list_values=True, encoding="utf-8")
     config.indent_type = "    "
-    config["autostart"] = "False"
-    config["version"] = "3.0.1"
-    config["vbox 127.0.0.1:16600"] = {"workingdir": str(target), "udp": "16000"}
+    legacy = request.target_version == "3.0.1"
+    if legacy:
+        config["autostart"] = "False"
+    config["version"] = request.target_version
+    config["vbox 127.0.0.1:16600"] = (
+        {"workingdir": str(target), "udp": "16000"}
+        if legacy
+        else {"workingdir": "None", "udp": "11000"}
+    )
     group = config["vbox 127.0.0.1:16600"]
     by_id = {d["id"]: d for d in devices}
     for device in devices:
@@ -187,7 +160,7 @@ def _net(request, target, devices, request_digest):
             "image": ".",
             "device_id": str(device["native_id"]),
             "bridge_mac": "-".join(f"{b:02x}" for b in mac),
-            "slot0": CATALOG[device["model"]]["slot0"],
+            "slot0": device["slot0"],
         }
         for link in request.links:
             for own, peer in ((link.a, link.b), (link.b, link.a)):
@@ -197,7 +170,10 @@ def _net(request, target, devices, request_digest):
             fields["symbol"] = device["model"]
         fields.update(x=str(device["x"]), y=str(device["y"]), z="5.0")
         group[f"{device['model']} {device['name']}"] = fields
-    config["GNS3-DATA"] = {"m11": "1.0", "m22": "1.0"}
+    if not legacy:
+        config["Non-vBox-DATA"] = {"workdir": "working"}
+    if legacy or request.notes:
+        config["GNS3-DATA"] = {"m11": "1.0", "m22": "1.0"}
     for i, note in enumerate(request.notes, 1):
         config["GNS3-DATA"][f"NOTE {i}"] = {
             "text": note.text,
@@ -336,7 +312,7 @@ def _svg(devices, links, notes):
 
 def generate(settings, raw):
     args = ProjectGenerate.model_validate(raw)
-    request, target, devices, request_digest = _prepare(
+    request, target, devices, request_digest, expected_topology = _prepare(
         settings, args.model_dump(exclude={"request_digest"})
     )
     if args.request_digest != request_digest:
@@ -359,6 +335,12 @@ def generate(settings, raw):
                     "projectInfo": {"name": request.name},
                     "deviceInfoList": [{"resourceName": d["name"]} for d in devices],
                 }
+                if request.target_version == "5.10.4":
+                    metadata["projectInfo"].update(
+                        path=request.directory_name, visibility="2", introduction="", label=[]
+                    )
+                for name in profile(request.target_version)["project_directories"]:
+                    (temporary / name).mkdir()
                 (temporary / "project.json").write_text(
                     json.dumps(metadata, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
                 )
@@ -368,36 +350,31 @@ def generate(settings, raw):
                 (temporary / "topology.svg").write_bytes(
                     _svg(devices, request.links, request.notes)
                 )
-                checked = inspect_hcl(settings, net)
-                expected_devices = [
-                    {k: d[k] for k in ("name", "model", "native_id", "x", "y")} for d in devices
-                ]
-                by_id = {d["id"]: d["name"] for d in devices}
-                expected_links = sorted(
-                    list(
-                        sorted(
-                            (
-                                (by_id[link.a.device], link.a.port),
-                                (by_id[link.b.device], link.b.port),
-                            )
-                        )
-                    )
-                    for link in request.links
+                validation = validate_file(
+                    settings,
+                    {
+                        "project_file": str(net),
+                        "expected_version": request.target_version,
+                        "expected_topology_digest": expected_topology,
+                    },
                 )
-                if (
-                    checked["native_devices"] != expected_devices
-                    or checked["native_links"] != expected_links
-                ):
+                if not validation["valid"] or not validation["catalog_verified"]:
                     raise DomainError(
                         "PROJECT_READBACK_FAILED",
-                        "Generated devices, coordinates or links differ from request",
+                        "Generated .net differs from the reviewed topology",
+                        errors=validation["errors"],
+                        warnings=validation["warnings"],
                     )
+                checked = inspect_hcl(settings, net)
                 hashes = {
-                    p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in temporary.iterdir()
+                    p.name: hashlib.sha256(p.read_bytes()).hexdigest()
+                    for p in temporary.iterdir()
+                    if p.is_file()
                 }
                 receipt = preview(settings, request.model_dump()) | {
                     "status": "generated",
                     "structure_verified": True,
+                    "file_sha256": validation["file_sha256"],
                     "project_hash": checked["project_hash"],
                     "files": hashes,
                     "svg_path": str(target / "topology.svg"),

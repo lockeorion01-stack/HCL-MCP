@@ -1,14 +1,15 @@
 # MCP 接口
 
 所有工具输入均为 `{"params": {...}}`。返回结构化 JSON；业务错误使用 MCP is_error=true 和稳定错误码。
-协议使用 SDK 的标准字段与协商机制。0.1.8 合计 24 个工具，均有注解与输出 schema；三个原生工程入口自 v0.1.7 引入，四个软件实验任务入口自 v0.1.5 引入。
+协议使用 SDK 的标准字段与协商机制。1.0.0 合计 25 个工具，均有注解与输出 schema；生成入口自 v0.1.7 引入，独立文件校验自 v1.0.0 引入，四个软件实验任务入口自 v0.1.5 引入。
 
 | 工具 | params |
 |---|---|
 | hcl_search_commands | `query="", limit=4, offset=0` |
-| hcl_get_project_catalog | `{}`；已观察型号及原生端口子集 |
-| hcl_preview_project | `name, directory_name, output_parent, devices[{id,name,model,x?,y?}], links[{a:{device,port},b:{device,port}}]=[], notes[{text,x,y}]=[], layout="grid"` |
+| hcl_get_project_catalog | `{}`；可选 target_version，返回对应型号及原生端口目录 |
+| hcl_preview_project | `target_version?, name, directory_name, output_parent, devices[{id,name,model,x?,y?}], links[{a:{device,port},b:{device,port}}]=[], notes[{text,x,y}]=[], layout="grid"` |
 | hcl_create_project | 同一工程请求及 `request_digest`；生成新目录，拒绝覆盖 |
+| hcl_validate_project_file | project_file（授权根内绝对路径），可选 expected_version、expected_sha256、expected_topology_digest。文件检查结果见 valid、errors 和 warnings |
 | hcl_inspect_environment | `{}` |
 | hcl_list_projects | `limit=25, offset=0` |
 | hcl_get_topology | `lab_id` |

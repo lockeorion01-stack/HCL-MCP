@@ -231,7 +231,7 @@ def test_catalog_preview_create_through_mcp(service, request_data):
     async def scenario():
         async with Client(create_server(service.settings, client=Local())) as client:
             tools = {tool.name: tool for tool in (await client.list_tools()).tools}
-            assert len(tools) == 24
+            assert len(tools) == 25
             assert tools["hcl_preview_project"].annotations.read_only_hint is True
             assert tools["hcl_create_project"].annotations.destructive_hint is False
             catalog = await client.call_tool("hcl_get_project_catalog", {"params": {}})

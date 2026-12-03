@@ -155,6 +155,8 @@ class Service:
             "live_apply_gate": "local per-plan grant with --allow-live; never granted by MCP",
             "hcl_project_generation": "offline_native_net",
             "hcl_project_format": "hcl-net-3.0.1",
+            "hcl_project_target_versions": ["3.0.1", "5.10.4"],
+            "hcl_project_file_validation": "read_only_by_path",
             "hcl_gui_open": "unverified",
             "hcl_start_stop": "unverified",
             "lab_run_orchestration": "test_driver_only",
@@ -681,10 +683,15 @@ class Service:
     def cancel_lab_run(self, run_id):
         return self.lab_runs.cancel(run_id)
 
-    def get_project_catalog(self):
-        from hcl_mcp.project_builder import catalog
+    def get_project_catalog(self, target_version="3.0.1"):
+        from hcl_mcp.project_catalog import catalog
 
-        return catalog()
+        return catalog(target_version)
+
+    def validate_project_file(self, **params):
+        from hcl_mcp.project_files import validate_file
+
+        return validate_file(self.settings, params)
 
     def preview_project(self, **params):
         from hcl_mcp.project_builder import preview
@@ -721,6 +728,7 @@ class Service:
                 "get_lab_run",
                 "cancel_lab_run",
                 "get_project_catalog",
+                "validate_project_file",
                 "preview_project",
                 "create_project",
             )

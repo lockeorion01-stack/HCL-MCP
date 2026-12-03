@@ -9,6 +9,8 @@ from pydantic import Field, field_validator, model_validator
 from hcl_mcp.models import Identifier, Model
 
 Coordinate = Annotated[float, Field(ge=-100000, le=100000)]
+ProjectVersion = Literal["3.0.1", "5.10.4"]
+Sha256 = Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]
 NativePort = Annotated[str, Field(pattern=r"^[A-Za-z][A-Za-z0-9_-]*(?:/\d+)+$", max_length=60)]
 
 
@@ -49,7 +51,11 @@ class CanvasNote(Model):
         return value
 
 
-class ProjectRequest(Model):
+class ProjectCatalog(Model):
+    target_version: ProjectVersion = "3.0.1"
+
+
+class ProjectRequest(ProjectCatalog):
     name: str = Field(min_length=1, max_length=120)
     directory_name: Identifier = Field(description="New directory and .net basename; no overwrite")
     output_parent: str = Field(
@@ -102,4 +108,17 @@ class ProjectRequest(Model):
 class ProjectGenerate(ProjectRequest):
     request_digest: str = Field(
         pattern=r"^[a-f0-9]{64}$", description="Exact digest from hcl_preview_project"
+    )
+
+
+class ProjectFileCheck(Model):
+    project_file: str = Field(
+        min_length=1, max_length=2000, description="Absolute .net file in a project root"
+    )
+    expected_version: ProjectVersion | None = None
+    expected_sha256: Sha256 | None = Field(
+        default=None, description="SHA-256 of the reviewed .net bytes"
+    )
+    expected_topology_digest: Sha256 | None = Field(
+        default=None, description="Digest of devices, positions and native endpoints from preview"
     )

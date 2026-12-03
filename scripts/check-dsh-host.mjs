@@ -62,9 +62,9 @@ async function verify() {
     mounted = await context.plugin(plugin, config)
     disposeExecutor = context.tools.setExecutor(new NativeToolExecutor(context))
     const names = context.tools.definitions().map(item => item.name).sort()
-    assert.equal(names.length, 24)
+    assert.equal(names.length, 25)
     for (const name of ['preview_lab_run', 'submit_lab_run', 'get_lab_run', 'cancel_lab_run',
-      'get_project_catalog', 'preview_project', 'create_project']) {
+      'get_project_catalog', 'preview_project', 'create_project', 'validate_project_file']) {
       assert.ok(names.includes('mcp__hcl__hcl_' + name))
     }
     assert.ok(names.includes('mcp__hcl__hcl_inspect_environment'))
@@ -90,22 +90,23 @@ async function verify() {
     assert.ok(Number.isSafeInteger(initialEnvironment.worker_pid))
     const projectCatalog = unwrap(await invoke('hcl_get_project_catalog', {}))
     assert.equal(projectCatalog.format, 'hcl-net-3.0.1')
-    const projectRequest = {name: 'DSH native canvas check', directory_name: 'native-canvas',
-      output_parent: join(stateDir, 'labs'), devices: [
-        {id: 'sw1', name: 'SW1', model: 'S6850'}, {id: 'pc1', name: 'PC1', model: 'PC'},
-      ], links: [{a: {device: 'sw1', port: 'GE_0/1'}, b: {device: 'pc1', port: 'GE_0/1'}}]}
+    const projectRequest = JSON.parse(await readFile(join(pluginRoot, 'examples', 'campus-5.10.4.json'), 'utf8'))
+    projectRequest.output_parent = join(stateDir, 'labs')
     const projectPreview = unwrap(await invoke('hcl_preview_project', projectRequest))
     const nativeProject = unwrap(await invoke('hcl_create_project', {...projectRequest,
       request_digest: projectPreview.request_digest}))
-    assert.equal(nativeProject.structure_verified, true)
-    assert.equal(nativeProject.gui_open_verified, false)
-    assert.equal(nativeProject.link_count, 1)
-    assert.match(await readFile(nativeProject.project_file, 'utf8'), /GE_0\/1 = PC1 GE_0\/1/)
+    const verified = unwrap(await invoke('hcl_validate_project_file', {
+      project_file: nativeProject.project_file, expected_version: '5.10.4',
+      expected_topology_digest: projectPreview.topology_digest, expected_sha256: nativeProject.file_sha256}))
+    assert.equal(verified.valid, true)
+    assert.equal(verified.gui_open_verified, false)
+    assert.equal(verified.device_count, 25)
+    assert.equal(verified.link_count, 34)
     await access(nativeProject.svg_path)
     const registeredNative = await cli(['register', nativeProject.project_directory])
     const nativeTopology = unwrap(await invoke('hcl_get_topology', {lab_id: registeredNative.id}))
-    assert.equal(nativeTopology.native_devices.length, 2)
-    assert.equal(nativeTopology.native_links.length, 1)
+    assert.equal(nativeTopology.native_devices.length, 25)
+    assert.equal(nativeTopology.native_links.length, 34)
     assert.ok(nativeTopology.native_devices.every(device => Number.isFinite(device.x)))
     const missingParent = await invoke('hcl_preview_project', {...projectRequest,
       output_parent: join(stateDir, 'labs', 'missing-parent')})
@@ -180,6 +181,8 @@ async function verify() {
       python_executable: initialEnvironment.python_executable,
       offline_command_reference_verified: true, command_guidance_in_system_prompt: true,
       native_project_generation_verified: true, native_project_overwrite_rejected: true,
+      native_project_file_validation: {version: verified.version, devices: verified.device_count, links: verified.link_count,
+        catalog_verified: verified.catalog_verified, topology_digest: verified.topology_digest},
       native_topology_readback_verified: true, damaged_project_isolated: true,
       missing_parent_error_verified: true,
       hcl_gui_open_verified: false,

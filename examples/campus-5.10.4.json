@@ -1,0 +1,525 @@
+{
+  "target_version": "5.10.4",
+  "name": "Campus lab",
+  "directory_name": "campus-lab",
+  "output_parent": "C:/HCL-Labs",
+  "devices": [
+    {
+      "id": "Node01",
+      "name": "Node01",
+      "model": "MSR36-20",
+      "x": 120.0,
+      "y": 120.0
+    },
+    {
+      "id": "Node02",
+      "name": "Node02",
+      "model": "MSR36-20",
+      "x": 480.0,
+      "y": 120.0
+    },
+    {
+      "id": "Node03",
+      "name": "Node03",
+      "model": "S5820V2-54QS-GE",
+      "x": 840.0,
+      "y": 80.0
+    },
+    {
+      "id": "Node04",
+      "name": "Node04",
+      "model": "MSR36-20",
+      "x": 1240.0,
+      "y": 600.0
+    },
+    {
+      "id": "Node05",
+      "name": "Node05",
+      "model": "MSR36-20",
+      "x": 1560.0,
+      "y": 600.0
+    },
+    {
+      "id": "Node06",
+      "name": "Node06",
+      "model": "F1060",
+      "x": 1880.0,
+      "y": 600.0
+    },
+    {
+      "id": "Node07",
+      "name": "Node07",
+      "model": "S5820V2-54QS-GE",
+      "x": 2200.0,
+      "y": 600.0
+    },
+    {
+      "id": "Node08",
+      "name": "Node08",
+      "model": "PC",
+      "x": 2520.0,
+      "y": 600.0
+    },
+    {
+      "id": "Node09",
+      "name": "Node09",
+      "model": "F1060",
+      "x": 480.0,
+      "y": 360.0
+    },
+    {
+      "id": "Node10",
+      "name": "Node10",
+      "model": "F1060",
+      "x": 480.0,
+      "y": 760.0
+    },
+    {
+      "id": "Node11",
+      "name": "Node11",
+      "model": "S5820V2-54QS-GE",
+      "x": 920.0,
+      "y": 360.0
+    },
+    {
+      "id": "Node12",
+      "name": "Node12",
+      "model": "S5820V2-54QS-GE",
+      "x": 920.0,
+      "y": 760.0
+    },
+    {
+      "id": "Node13",
+      "name": "Node13",
+      "model": "S5820V2-54QS-GE",
+      "x": 1320.0,
+      "y": 480.0
+    },
+    {
+      "id": "Node14",
+      "name": "Node14",
+      "model": "F1060",
+      "x": 1600.0,
+      "y": 400.0
+    },
+    {
+      "id": "Node15",
+      "name": "Node15",
+      "model": "Server",
+      "x": 1880.0,
+      "y": 320.0
+    },
+    {
+      "id": "Node16",
+      "name": "Node16",
+      "model": "Server",
+      "x": 1320.0,
+      "y": 760.0
+    },
+    {
+      "id": "Node17",
+      "name": "Node17",
+      "model": "PC",
+      "x": 1040.0,
+      "y": 920.0
+    },
+    {
+      "id": "Node18",
+      "name": "Node18",
+      "model": "F1060",
+      "x": 760.0,
+      "y": 240.0
+    },
+    {
+      "id": "Node19",
+      "name": "Node19",
+      "model": "F1060",
+      "x": 760.0,
+      "y": 480.0
+    },
+    {
+      "id": "Node20",
+      "name": "Node20",
+      "model": "S5820V2-54QS-GE",
+      "x": 600.0,
+      "y": 1040.0
+    },
+    {
+      "id": "Node21",
+      "name": "Node21",
+      "model": "S5820V2-54QS-GE",
+      "x": 920.0,
+      "y": 1040.0
+    },
+    {
+      "id": "Node22",
+      "name": "Node22",
+      "model": "S5820V2-54QS-GE",
+      "x": 1240.0,
+      "y": 1040.0
+    },
+    {
+      "id": "Node23",
+      "name": "Node23",
+      "model": "PC",
+      "x": 600.0,
+      "y": 1240.0
+    },
+    {
+      "id": "Node24",
+      "name": "Node24",
+      "model": "PC",
+      "x": 920.0,
+      "y": 1240.0
+    },
+    {
+      "id": "Node25",
+      "name": "Node25",
+      "model": "PC",
+      "x": 1240.0,
+      "y": 1240.0
+    }
+  ],
+  "links": [
+    {
+      "a": {
+        "device": "Node02",
+        "port": "GE_0/0"
+      },
+      "b": {
+        "device": "Node01",
+        "port": "GE_0/7"
+      }
+    },
+    {
+      "a": {
+        "device": "Node02",
+        "port": "GE_0/1"
+      },
+      "b": {
+        "device": "Node09",
+        "port": "GE_0/0"
+      }
+    },
+    {
+      "a": {
+        "device": "Node02",
+        "port": "GE_0/2"
+      },
+      "b": {
+        "device": "Node10",
+        "port": "GE_0/0"
+      }
+    },
+    {
+      "a": {
+        "device": "Node03",
+        "port": "GE_0/1"
+      },
+      "b": {
+        "device": "Node01",
+        "port": "GE_0/1"
+      }
+    },
+    {
+      "a": {
+        "device": "Node03",
+        "port": "GE_0/2"
+      },
+      "b": {
+        "device": "Node01",
+        "port": "GE_0/2"
+      }
+    },
+    {
+      "a": {
+        "device": "Node03",
+        "port": "GE_0/4"
+      },
+      "b": {
+        "device": "Node01",
+        "port": "GE_0/0"
+      }
+    },
+    {
+      "a": {
+        "device": "Node04",
+        "port": "GE_0/1"
+      },
+      "b": {
+        "device": "Node05",
+        "port": "GE_0/0"
+      }
+    },
+    {
+      "a": {
+        "device": "Node06",
+        "port": "GE_0/1"
+      },
+      "b": {
+        "device": "Node03",
+        "port": "GE_0/3"
+      }
+    },
+    {
+      "a": {
+        "device": "Node07",
+        "port": "GE_0/1"
+      },
+      "b": {
+        "device": "Node05",
+        "port": "GE_0/1"
+      }
+    },
+    {
+      "a": {
+        "device": "Node07",
+        "port": "GE_0/2"
+      },
+      "b": {
+        "device": "Node06",
+        "port": "GE_0/0"
+      }
+    },
+    {
+      "a": {
+        "device": "Node07",
+        "port": "GE_0/3"
+      },
+      "b": {
+        "device": "Node08",
+        "port": "GE_0/1"
+      }
+    },
+    {
+      "a": {
+        "device": "Node09",
+        "port": "GE_0/3"
+      },
+      "b": {
+        "device": "Node10",
+        "port": "GE_0/3"
+      }
+    },
+    {
+      "a": {
+        "device": "Node11",
+        "port": "GE_0/1"
+      },
+      "b": {
+        "device": "Node09",
+        "port": "GE_0/1"
+      }
+    },
+    {
+      "a": {
+        "device": "Node11",
+        "port": "GE_0/2"
+      },
+      "b": {
+        "device": "Node10",
+        "port": "GE_0/1"
+      }
+    },
+    {
+      "a": {
+        "device": "Node11",
+        "port": "GE_0/3"
+      },
+      "b": {
+        "device": "Node13",
+        "port": "GE_0/1"
+      }
+    },
+    {
+      "a": {
+        "device": "Node11",
+        "port": "GE_0/4"
+      },
+      "b": {
+        "device": "Node18",
+        "port": "GE_0/0"
+      }
+    },
+    {
+      "a": {
+        "device": "Node11",
+        "port": "GE_0/8"
+      },
+      "b": {
+        "device": "Node19",
+        "port": "GE_0/0"
+      }
+    },
+    {
+      "a": {
+        "device": "Node12",
+        "port": "GE_0/1"
+      },
+      "b": {
+        "device": "Node09",
+        "port": "GE_0/2"
+      }
+    },
+    {
+      "a": {
+        "device": "Node12",
+        "port": "GE_0/2"
+      },
+      "b": {
+        "device": "Node10",
+        "port": "GE_0/2"
+      }
+    },
+    {
+      "a": {
+        "device": "Node12",
+        "port": "GE_0/3"
+      },
+      "b": {
+        "device": "Node13",
+        "port": "GE_0/2"
+      }
+    },
+    {
+      "a": {
+        "device": "Node12",
+        "port": "GE_0/4"
+      },
+      "b": {
+        "device": "Node04",
+        "port": "GE_0/0"
+      }
+    },
+    {
+      "a": {
+        "device": "Node13",
+        "port": "GE_0/3"
+      },
+      "b": {
+        "device": "Node14",
+        "port": "GE_0/0"
+      }
+    },
+    {
+      "a": {
+        "device": "Node13",
+        "port": "GE_0/4"
+      },
+      "b": {
+        "device": "Node16",
+        "port": "GE_0/1"
+      }
+    },
+    {
+      "a": {
+        "device": "Node14",
+        "port": "GE_0/1"
+      },
+      "b": {
+        "device": "Node15",
+        "port": "GE_0/1"
+      }
+    },
+    {
+      "a": {
+        "device": "Node17",
+        "port": "GE_0/1"
+      },
+      "b": {
+        "device": "Node13",
+        "port": "GE_0/5"
+      }
+    },
+    {
+      "a": {
+        "device": "Node20",
+        "port": "GE_0/1"
+      },
+      "b": {
+        "device": "Node11",
+        "port": "GE_0/5"
+      }
+    },
+    {
+      "a": {
+        "device": "Node20",
+        "port": "GE_0/2"
+      },
+      "b": {
+        "device": "Node12",
+        "port": "GE_0/5"
+      }
+    },
+    {
+      "a": {
+        "device": "Node20",
+        "port": "GE_0/3"
+      },
+      "b": {
+        "device": "Node23",
+        "port": "GE_0/1"
+      }
+    },
+    {
+      "a": {
+        "device": "Node21",
+        "port": "GE_0/1"
+      },
+      "b": {
+        "device": "Node11",
+        "port": "GE_0/6"
+      }
+    },
+    {
+      "a": {
+        "device": "Node21",
+        "port": "GE_0/2"
+      },
+      "b": {
+        "device": "Node12",
+        "port": "GE_0/6"
+      }
+    },
+    {
+      "a": {
+        "device": "Node21",
+        "port": "GE_0/3"
+      },
+      "b": {
+        "device": "Node24",
+        "port": "GE_0/1"
+      }
+    },
+    {
+      "a": {
+        "device": "Node22",
+        "port": "GE_0/1"
+      },
+      "b": {
+        "device": "Node11",
+        "port": "GE_0/7"
+      }
+    },
+    {
+      "a": {
+        "device": "Node22",
+        "port": "GE_0/2"
+      },
+      "b": {
+        "device": "Node12",
+        "port": "GE_0/7"
+      }
+    },
+    {
+      "a": {
+        "device": "Node22",
+        "port": "GE_0/3"
+      },
+      "b": {
+        "device": "Node25",
+        "port": "GE_0/1"
+      }
+    }
+  ]
+}

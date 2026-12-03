@@ -44,7 +44,17 @@ def parser():
     sub.add_parser("projects", help="List registered and discoverable projects")
     project = sub.add_parser("project", help="Generate offline native HCL .net import projects")
     project_commands = project.add_subparsers(dest="project_command", required=True)
-    project_commands.add_parser("catalog", help="List observed models and native port subsets")
+    catalog = project_commands.add_parser(
+        "catalog", help="List models and native ports for a target HCL version"
+    )
+    catalog.add_argument("--target-version", choices=("3.0.1", "5.10.4"), default="3.0.1")
+    validate = project_commands.add_parser(
+        "validate", help="Independently check a specified .net file"
+    )
+    validate.add_argument("project_file", help="Absolute path in an authorized root")
+    validate.add_argument("--expected-version", choices=("3.0.1", "5.10.4"))
+    validate.add_argument("--expected-sha256")
+    validate.add_argument("--expected-topology-digest")
     for name in ("preview", "create"):
         command = project_commands.add_parser(name)
         command.add_argument(
@@ -226,19 +236,24 @@ def main():
         if args.command == "stop":
             emit(client.stop())
         elif args.command == "project":
-            request = (
-                {}
-                if args.project_command == "catalog"
-                else load_data(settings.allowed_path(args.path))
-            )
-            method = {
-                "catalog": "get_project_catalog",
-                "preview": "preview_project",
-                "create": "create_project",
-            }[args.project_command]
-            if args.project_command == "create":
-                request["request_digest"] = args.digest
-            emit(client.call("hcl_" + method, **request))
+            if args.project_command == "validate":
+                result = client.call(
+                    "hcl_validate_project_file",
+                    project_file=args.project_file,
+                    expected_version=args.expected_version,
+                    expected_sha256=args.expected_sha256,
+                    expected_topology_digest=args.expected_topology_digest,
+                )
+                emit(result)
+                if not result["valid"]:
+                    raise SystemExit(1)
+            elif args.project_command == "catalog":
+                emit(client.call("hcl_get_project_catalog", target_version=args.target_version))
+            else:
+                request = load_data(settings.allowed_path(args.path))
+                if args.project_command == "create":
+                    request["request_digest"] = args.digest
+                emit(client.call(f"hcl_{args.project_command}_project", **request))
         elif args.command == "register":
             emit(register(settings, Store(settings.home), args.path, replace=args.replace))
         elif args.command == "grant":
