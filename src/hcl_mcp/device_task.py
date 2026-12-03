@@ -7,7 +7,7 @@ import re
 import sys
 from ipaddress import IPv4Address
 
-from hcl_mcp.comware import parse_config, parse_ospf_peers
+from hcl_mcp.comware import parse_config, parse_ospf_peers, parse_routing_table
 from hcl_mcp.errors import DomainError, UncertainWrite
 from hcl_mcp.models import Device, Probe
 from hcl_mcp.storage import now
@@ -90,6 +90,9 @@ def perform(request):
         if action == "ospf_peers":
             output = connection.send_command("display ospf peer", read_timeout=timeout)
             return {**parse_ospf_peers(output), "output": output}
+        if action == "routing_table":
+            output = connection.send_command("display ip routing-table", read_timeout=timeout)
+            return {**parse_routing_table(output), "output": output}
         if action == "snapshot":
             startup = connection.send_command("display saved-configuration", read_timeout=timeout)
             startup_known = bool(re.search(r"(?m)^\s*sysname\s+", startup))

@@ -68,6 +68,9 @@ class DemoBackend:
     def ospf_peers(self, lab, device):
         return {"recognized": False, "peers": [], "reason": "Demo does not simulate OSPF"}
 
+    def routing_table(self, lab, device):
+        return {"recognized": False, "routes": [], "reason": "Demo does not simulate routing"}
+
 
 class LiveBackend:
     """Each action is isolated in a killable process. A timed-out write is unknown."""
@@ -161,6 +164,9 @@ class LiveBackend:
 
     def ospf_peers(self, lab, device):
         return self.invoke(device, "ospf_peers")
+
+    def routing_table(self, lab, device):
+        return self.invoke(device, "routing_table")
 
 
 def reap_device_processes(settings):

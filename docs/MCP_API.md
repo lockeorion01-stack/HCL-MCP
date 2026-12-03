@@ -1,7 +1,7 @@
 # MCP 接口
 
 所有工具输入均为 `{"params": {...}}`。返回结构化 JSON；业务错误使用 MCP is_error=true 和稳定错误码。
-协议使用 SDK 的标准字段与协商机制。17 个工具均有注解与输出 schema。
+协议使用 SDK 的标准字段与协商机制。0.1.5 有 21 个工具，均有注解与输出 schema；比 v0.1.4 增加四个软件实验任务入口。
 
 | 工具 | params |
 |---|---|
@@ -11,7 +11,7 @@
 | hcl_get_topology | `lab_id` |
 | hcl_get_capabilities | `lab_id` |
 | hcl_inspect_device | `lab_id, device_id` |
-| hcl_create_plan | `lab_id, devices, save=true, probes=[], protocol_checks=[]` |
+| hcl_create_plan | `lab_id, devices, save=true, probes=[], protocol_checks=[], route_checks=[]` |
 | hcl_get_plan | `plan_id` |
 | hcl_validate_plan | `plan_id` |
 | hcl_execute_plan | `plan_id, plan_digest, grant_id, idempotency_key` |
@@ -22,8 +22,28 @@
 | hcl_run_checks | `plan_id` |
 | hcl_get_evidence | `evidence_id, offset=0, limit=12000` |
 | hcl_export_report | `job_id` |
+| hcl_preview_lab_run | `profile_id, scenario_id="ospf-pair", scenario_revision="1", retention="stop"` |
+| hcl_submit_lab_run | 上述字段，以及 `request_digest, policy_id, idempotency_key` |
+| hcl_get_lab_run | `run_id, limit=25, offset=0` |
+| hcl_cancel_lab_run | `run_id` |
 
 设备意图字段见 `examples/intent.yaml`；schema 拒绝额外参数。不会接受 `approved=true`、任意 shell 或用户提供的命令列表。
+
+## 软件实验级任务
+
+四个新工具只支持本地明确授权的 `test` 驱动。实验预览返回场景拓扑、配置意图、所需检查、请求摘要与能力缺口；提交返回持久化 `run_id`，不代表实验完成。原生 HCL profile 的预览会返回 `ready=false`，授权和提交均拒绝生命周期操作。
+
+运行环境登记、策略授权/撤销和资源释放仅在可信本地 CLI 提供，不在 RPC/MCP 白名单中。策略绑定精确场景、模板、profile 与保留策略的摘要；过期、撤销、次数耗尽或摘要变化都会拒绝。默认只允许一次尝试，范围为 1–100 次、1–1440 分钟。
+
+任务先与提交去重、次数消费和运行环境占用记录一起原子入库，再由独立运行线程池编排。检查、动作各自分页，返回 `checks_total/checks_next_offset` 与 `actions_total/actions_next_offset`。报告只记录观测事实，终态以 `hcl_get_lab_run` 为准。
+
+软件场景完成初次配置、OSPF/路由/Ping 合成回放、保存和模拟冷重开复验。所有结果标记 `execution_scope=test`、`test_observations_only=true`、`hcl_runtime_verified=false`；它们不是真实协议或数据面证据。失败默认保留运行资源供复核；本地 `lab-run release` 确认停止测试资源后才释放占用。Worker 重启将中断任务隔离为 `needs_attention`，不自动重放动作。完整示例见 [软件实验任务](LAB_RUNS.md)。
+
+## 路由验收与旧计划兼容
+
+`route_checks` 每项包含 `device_id`、`network`、`protocol="OSPF"`、`next_hop`、`required=true` 和 `convergence_timeout=30`。设备必须在本计划中，前缀和下一跳须落在登记实验的验收网段内。解析仅覆盖已知的活动路由简表格式，分别核对前缀、协议和下一跳；未知格式返回 unknown，必选检查未通过时不保存。
+
+新计划使用 schema 1.1 / compiler 0.1.1，并将路由断言纳入摘要。schema 1.0 / compiler 0.1.0 的旧计划仍按原字段集合验签与执行，禁止注入未签名的非空路由断言；新增默认空列表不会改变旧摘要。
 
 ## 常规调用顺序
 

@@ -107,6 +107,26 @@ def live_device():
     )
 
 
+def test_driver_route_query_is_read_only_and_identity_checked(fake_connection):
+    original = fake_connection.send_command
+
+    def command(value, **kwargs):
+        if value == "display ip routing-table":
+            return (
+                "Destination/Mask Proto Pre Cost NextHop Interface\n"
+                "10.20.0.0/24 OSPF 10 2 10.0.0.2 GE0/0\n"
+            )
+        return original(value, **kwargs)
+
+    fake_connection.send_command = command
+    result = perform({"device": live_device().model_dump(mode="json"), "action": "routing_table"})
+    assert result["recognized"]
+    assert result["routes"][0]["network"] == "10.20.0.0/24"
+    assert result["routes"][0]["protocol"] == "OSPF"
+    assert fake_connection.sent == []
+    assert fake_connection.disconnected
+
+
 def test_driver_snapshot_validates_identity_and_interfaces(fake_connection):
     request = {"device": live_device().model_dump(mode="json"), "action": "snapshot"}
     result = perform(request)

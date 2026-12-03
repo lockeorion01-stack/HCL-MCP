@@ -1,0 +1,11 @@
+{
+  "id": "hcl-host",
+  "revision": "1",
+  "driver": "hcl",
+  "run_root": "C:\\HCL-Labs\\native-runs",
+  "template_path": "C:\\HCL-Labs\\templates\\ospf-pair",
+  "hcl_executable": "C:\\Program Files\\H3C\\HCL\\HCL.exe",
+  "hypervisor_executable": "C:\\Program Files\\Oracle\\VirtualBox\\VirtualBox.exe",
+  "image_paths": [],
+  "session_mode": "logged_in"
+}

@@ -80,6 +80,37 @@ def parser():
     credential.add_argument("--username", required=True)
     sub.add_parser("demo", help="Run an isolated configuration simulator workflow")
     sub.add_parser("mcp-config", help="Print an absolute-path MCP client configuration")
+    runtime = sub.add_parser("lab-runtime", help="Inspect or locally register a runtime profile")
+    runtime_commands = runtime.add_subparsers(dest="runtime_command", required=True)
+    runtime_register = runtime_commands.add_parser("register")
+    runtime_register.add_argument("path", type=Path)
+    runtime_inspect = runtime_commands.add_parser("inspect")
+    runtime_inspect.add_argument("profile_id", nargs="?")
+    run = sub.add_parser("lab-run", help="Durable, explicitly software-only scenario runs")
+    run_commands = run.add_subparsers(dest="run_command", required=True)
+    for name in ("preview", "authorize", "submit"):
+        command = run_commands.add_parser(name)
+        command.add_argument("--profile", required=True)
+        command.add_argument("--scenario", default="ospf-pair")
+        command.add_argument("--revision", default="1")
+        command.add_argument("--retention", choices=("stop", "retain"), default="stop")
+        if name == "authorize":
+            command.add_argument("--minutes", type=int, default=30)
+            command.add_argument("--max-runs", type=int, default=1)
+            command.add_argument("--allow-test-driver", action="store_true")
+        if name == "submit":
+            command.add_argument("--digest", required=True)
+            command.add_argument("--policy", required=True)
+            command.add_argument("--key", required=True)
+            command.add_argument("--wait", action="store_true")
+    for name in ("status", "cancel", "release"):
+        command = run_commands.add_parser(name)
+        command.add_argument("run_id")
+        if name == "status":
+            command.add_argument("--limit", type=int, default=25)
+            command.add_argument("--offset", type=int, default=0)
+    revoke = run_commands.add_parser("revoke")
+    revoke.add_argument("policy_id")
     return p
 
 
@@ -108,6 +139,77 @@ def main():
             from hcl_mcp.worker import serve
 
             serve(settings)
+            return
+        if args.command == "lab-runtime":
+            service = Service(settings)
+            try:
+                if args.runtime_command == "register":
+                    result = service.lab_runs.register_profile(
+                        load_data(settings.allowed_path(args.path))
+                    )
+                else:
+                    result = service.lab_runs.inspect(args.profile_id)
+                emit(result)
+            finally:
+                service.close()
+            return
+        if args.command == "lab-run":
+            if args.run_command in ("authorize", "revoke", "release"):
+                service = Service(settings)
+                try:
+                    if args.run_command == "authorize":
+                        request = {
+                            "profile_id": args.profile,
+                            "scenario_id": args.scenario,
+                            "scenario_revision": args.revision,
+                            "retention": args.retention,
+                        }
+                        result = service.lab_runs.authorize(
+                            request,
+                            minutes=args.minutes,
+                            max_runs=args.max_runs,
+                            allow_test_driver=args.allow_test_driver,
+                        )
+                    elif args.run_command == "revoke":
+                        result = service.lab_runs.revoke(args.policy_id)
+                    else:
+                        result = service.lab_runs.release(args.run_id)
+                    emit(result)
+                finally:
+                    service.close()
+                return
+            if args.run_command in ("preview", "submit"):
+                request = {
+                    "profile_id": args.profile,
+                    "scenario_id": args.scenario,
+                    "scenario_revision": args.revision,
+                    "retention": args.retention,
+                }
+                method = "preview_lab_run"
+                if args.run_command == "submit":
+                    request.update(
+                        request_digest=args.digest, policy_id=args.policy, idempotency_key=args.key
+                    )
+                    method = "submit_lab_run"
+                result = client.call("hcl_" + method, **request)
+                if args.run_command == "submit" and args.wait:
+                    deadline = time.monotonic() + 360
+                    while time.monotonic() < deadline:
+                        run = client.call("hcl_get_lab_run", run_id=result["run_id"])
+                        if run["status"] in TERMINAL:
+                            emit(run)
+                            if run["status"] != "succeeded":
+                                raise SystemExit(1)
+                            return
+                        time.sleep(0.1)
+                    raise DomainError("WAIT_TIMEOUT", "Run may still be active; query its run_id")
+            elif args.run_command == "status":
+                result = client.call(
+                    "hcl_get_lab_run", run_id=args.run_id, limit=args.limit, offset=args.offset
+                )
+            else:
+                result = client.call("hcl_cancel_lab_run", run_id=args.run_id)
+            emit(result)
             return
         if args.command == "stop":
             emit(client.stop())

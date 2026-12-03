@@ -57,7 +57,10 @@ async function verify() {
     mounted = await context.plugin(plugin, config)
     disposeExecutor = context.tools.setExecutor(new NativeToolExecutor(context))
     const names = context.tools.definitions().map(item => item.name).sort()
-    assert.equal(names.length, 17)
+    assert.equal(names.length, 21)
+    for (const name of ['preview_lab_run', 'submit_lab_run', 'get_lab_run', 'cancel_lab_run']) {
+      assert.ok(names.includes('mcp__hcl__hcl_' + name))
+    }
     assert.ok(names.includes('mcp__hcl__hcl_inspect_environment'))
     assert.ok(names.includes('mcp__hcl__hcl_search_commands'))
     assert.ok(!names.some(name => name.includes('grant')))
@@ -103,6 +106,29 @@ async function verify() {
     assert.equal(job.live_acceptance_passed, false)
     const report = unwrap(await invoke('hcl_export_report', {job_id: submitted.job_id}))
     await access(report.markdown_path)
+    const runRoot = join(stateDir, 'labs', 'software-runs')
+    await mkdir(runRoot, {recursive: true})
+    const profilePath = join(stateDir, 'labs', 'test-runtime.json')
+    await writeFile(profilePath, JSON.stringify({id: 'host-test', driver: 'test', run_root: runRoot}))
+    await cli(['lab-runtime', 'register', profilePath])
+    const runPreview = unwrap(await invoke('hcl_preview_lab_run', {profile_id: 'host-test'}))
+    assert.equal(runPreview.execution_scope, 'test')
+    const runPolicy = await cli(['lab-run', 'authorize', '--profile', 'host-test', '--allow-test-driver'])
+    const labSubmitted = unwrap(await invoke('hcl_submit_lab_run', {profile_id: 'host-test',
+      request_digest: runPreview.request_digest, policy_id: runPolicy.id, idempotency_key: crypto.randomUUID()}))
+    let labRun
+    for (let attempt = 0; attempt < 200; attempt++) {
+      labRun = unwrap(await invoke('hcl_get_lab_run', {run_id: labSubmitted.run_id, limit: 100}))
+      if (labRun.status === 'succeeded') break
+      assert.ok(['queued', 'running'].includes(labRun.status), JSON.stringify(labRun))
+      await delay(50)
+    }
+    assert.equal(labRun.status, 'succeeded')
+    assert.equal(labRun.execution_scope, 'test')
+    assert.equal(labRun.hcl_runtime_verified, false)
+    assert.equal(labRun.checks_total, 36)
+    assert.equal(unwrap(await invoke('hcl_cancel_lab_run', {run_id: labRun.id})).status, 'succeeded')
+    await access(labRun.report.json_path)
     await mounted.dispose()
     mounted = undefined
     assert.equal(context.tools.definitions().length, 0)
@@ -114,6 +140,7 @@ async function verify() {
       offline_command_reference_verified: true, command_guidance_in_system_prompt: true,
       demo_job: job.status, report_created: true, unload_and_reload_verified: true,
       worker_survives_reload_verified: true,
+      lab_run_test_verified: true, lab_run_checks: labRun.checks_total,
       active_profile_modified: false, model_called: false, hcl_runtime_verified: false}
   } finally {
     if (mounted) await mounted.dispose()

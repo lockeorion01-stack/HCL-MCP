@@ -32,11 +32,16 @@ class Service:
         self.evidence = Evidence(self.store)
         self.pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="hcl-job")
         self.backend_factory = backend_factory
+        from hcl_mcp.lab_runs import LabRuns
+
+        self.lab_runs = LabRuns(self)
 
     def close(self):
+        self.lab_runs.close()
         self.pool.shutdown(wait=True)
 
     def recover_interrupted(self):
+        self.lab_runs.recover_interrupted()
         for job in self.store.all("job"):
             if job["status"] not in TERMINAL:
                 for entry in job["journal"] + job["saves"]:
@@ -146,6 +151,8 @@ class Service:
             "live_apply_gate": "local per-plan grant with --allow-live; never granted by MCP",
             "hcl_project_generation": "unverified",
             "hcl_start_stop": "unverified",
+            "lab_run_orchestration": "test_driver_only",
+            "route_verification": "limited_active_route_parser",
             "packet_simulation": "unsupported" if lab.backend == "demo" else "not_applicable",
             "unbound_devices": [
                 d.id for d in lab.devices if lab.backend == "live" and not d.endpoint
@@ -469,6 +476,42 @@ class Service:
                     "evidence_ref": ref,
                 }
             )
+        for expected in plan.route_checks:
+            deadline = time.monotonic() + expected.convergence_timeout
+            attempts = 0
+            while True:
+                if job_id:
+                    self._cancelled(job_id)
+                observation = backend.routing_table(lab, devices[expected.device_id])
+                attempts += 1
+                matched = any(
+                    row["network"] == str(expected.network)
+                    and row["protocol"] == expected.protocol
+                    and row["next_hop"] == str(expected.next_hop)
+                    for row in observation["routes"]
+                )
+                status = (
+                    "unknown"
+                    if not observation["recognized"]
+                    else ("passed" if matched else "failed")
+                )
+                if status != "failed" or time.monotonic() >= deadline:
+                    break
+                time.sleep(min(0.25, max(0, deadline - time.monotonic())))
+            ref = self.evidence.add(lab.id, "routing_table_observation", observation)
+            checks.append(
+                {
+                    "kind": "routing",
+                    "protocol": expected.protocol,
+                    "status": status,
+                    "device_id": expected.device_id,
+                    "target": str(expected.network),
+                    "next_hop": str(expected.next_hop),
+                    "required": expected.required,
+                    "attempts": attempts,
+                    "evidence_ref": ref,
+                }
+            )
         return checks
 
     @staticmethod
@@ -620,6 +663,18 @@ class Service:
             "execution_scope": job["execution_scope"],
         }
 
+    def preview_lab_run(self, **params):
+        return self.lab_runs.preview(params)
+
+    def submit_lab_run(self, **params):
+        return self.lab_runs.submit(params)
+
+    def get_lab_run(self, run_id, limit=25, offset=0):
+        return self.lab_runs.get(run_id, limit, offset)
+
+    def cancel_lab_run(self, run_id):
+        return self.lab_runs.cancel(run_id)
+
     def dispatch(self, method, params):
         handlers = {
             "hcl_" + name: getattr(self, name)
@@ -640,6 +695,10 @@ class Service:
                 "run_checks",
                 "get_evidence",
                 "export_report",
+                "preview_lab_run",
+                "submit_lab_run",
+                "get_lab_run",
+                "cancel_lab_run",
             )
         }
         if method not in handlers:

@@ -200,12 +200,22 @@ class OspfPeerCheck(Model):
     convergence_timeout: int = Field(default=30, ge=0, le=120)
 
 
+class RouteCheck(Model):
+    device_id: Identifier
+    network: IPv4Network
+    protocol: Literal["OSPF"] = "OSPF"
+    next_hop: IPv4Address
+    required: bool = True
+    convergence_timeout: int = Field(default=30, ge=0, le=120)
+
+
 class Intent(Model):
     lab_id: Identifier
     devices: list[DeviceIntent] = Field(min_length=1, max_length=64)
     save: bool = True
     probes: list[Probe] = Field(default_factory=list, max_length=32)
     protocol_checks: list[OspfPeerCheck] = Field(default_factory=list, max_length=16)
+    route_checks: list[RouteCheck] = Field(default_factory=list, max_length=32)
 
     @model_validator(mode="after")
     def unique_devices(self):
@@ -228,18 +238,28 @@ class Step(Model):
 
 
 class Plan(Model):
-    schema_version: Literal["1.0"] = "1.0"
+    schema_version: Literal["1.0", "1.1"] = "1.0"
     id: str
     lab_id: str
     lab_hash: str
     execution_scope: Literal["demo", "live"]
     created_at: str
-    compiler_version: Literal["0.1.0"] = "0.1.0"
+    compiler_version: Literal["0.1.0", "0.1.1"] = "0.1.0"
     baseline: dict[str, str]
     steps: list[Step]
     assertions: list[dict[str, Any]]
     save: bool
     probes: list[Probe] = Field(default_factory=list)
     protocol_checks: list[OspfPeerCheck] = Field(default_factory=list)
+    route_checks: list[RouteCheck] = Field(default_factory=list)
     recovery_of: str | None = None
     digest: str = ""
+
+    @model_validator(mode="after")
+    def compatible_digest_contract(self):
+        expected = "0.1.0" if self.schema_version == "1.0" else "0.1.1"
+        if self.compiler_version != expected or (
+            self.schema_version == "1.0" and self.route_checks
+        ):
+            raise ValueError("Plan fields and compiler must match the versioned digest contract")
+        return self

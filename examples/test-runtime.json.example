@@ -1,0 +1,7 @@
+{
+  "id": "software-test",
+  "revision": "1",
+  "driver": "test",
+  "run_root": "C:\\HCL-Labs\\software-runs",
+  "session_mode": "logged_in"
+}

@@ -23,6 +23,8 @@ for (const file of ['index.js', 'package.json', 'cordis.patch.yml', 'dsh/launche
   'dsh/runtime.mjs', 'dsh/mutex.ps1', 'dsh/archive.ps1', 'src/hcl_mcp/server.py',
   'dsh/maintenance.mjs', 'dsh/maintenance.py',
   'src/hcl_mcp/__main__.py', 'src/hcl_mcp/command_reference.yaml',
+  'src/hcl_mcp/lab_runs.py', 'src/hcl_mcp/lab_models.py', 'src/hcl_mcp/lab_scenarios.py',
+  'src/hcl_mcp/lab_project.py', 'src/hcl_mcp/hcl_runtime.py',
   'pyproject.toml', 'uv.lock', 'examples/demo.lab.yaml']) {
   assert.ok(paths.has(file), 'Missing required package file: ' + file)
 }

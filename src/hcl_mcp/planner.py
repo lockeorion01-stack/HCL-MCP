@@ -6,14 +6,20 @@ from hcl_mcp.models import Intent, Lab, Plan, Step
 from hcl_mcp.storage import digest, now, uid
 
 
+def digest_payload(plan):
+    excluded = {"digest"}
+    if plan.schema_version == "1.0":
+        excluded.add("route_checks")
+    return plan.model_dump(mode="json", exclude=excluded)
+
+
 def seal(plan):
-    data = plan.model_dump(mode="json", exclude={"digest"})
-    plan.digest = digest(data)
+    plan.digest = digest(digest_payload(plan))
     return plan
 
 
 def verify_seal(plan):
-    if digest(plan.model_dump(mode="json", exclude={"digest"})) != plan.digest:
+    if digest(digest_payload(plan)) != plan.digest:
         raise DomainError("PLAN_CORRUPT", "Immutable plan digest mismatch")
 
 
@@ -88,11 +94,26 @@ def compile_plan(lab: Lab, intent: Intent, snapshots):
             }
             change(device.id, "ospf", str(wanted.ospf.process), value)
     touched = {d.device_id for d in intent.devices}
-    if not assertions and not intent.probes and not intent.protocol_checks:
+    if (
+        not assertions
+        and not intent.probes
+        and not intent.protocol_checks
+        and not intent.route_checks
+    ):
         raise DomainError("EMPTY_INTENT", "Provide configuration goals or explicit checks")
     for check in intent.protocol_checks:
         if check.device_id not in touched:
             raise DomainError("PROTOCOL_SCOPE", "Protocol checks must reference an intended device")
+    for check in intent.route_checks:
+        if (
+            check.device_id not in touched
+            or not any(check.network.subnet_of(network) for network in lab.allowed_test_networks)
+            or not any(check.next_hop in network for network in lab.allowed_test_networks)
+        ):
+            raise DomainError(
+                "ROUTE_CHECK_SCOPE",
+                "Route checks must stay within registered devices and test networks",
+            )
     for probe in intent.probes:
         if probe.device_id not in touched:
             raise DomainError("PROBE_SCOPE", "Probe source must be an intended device")
@@ -102,6 +123,8 @@ def compile_plan(lab: Lab, intent: Intent, snapshots):
             raise DomainError("PROBE_SCOPE", "Probe source outside registered lab subnets")
     return seal(
         Plan(
+            schema_version="1.1",
+            compiler_version="0.1.1",
             id=uid("plan"),
             lab_id=lab.id,
             lab_hash=digest(lab.model_dump(mode="json")),
@@ -113,6 +136,7 @@ def compile_plan(lab: Lab, intent: Intent, snapshots):
             save=intent.save,
             probes=intent.probes,
             protocol_checks=intent.protocol_checks,
+            route_checks=intent.route_checks,
         )
     )
 
@@ -168,6 +192,8 @@ def recovery_plan(source: Plan, job, lab, snapshots):
     ]
     return seal(
         Plan(
+            schema_version="1.1",
+            compiler_version="0.1.1",
             id=uid("plan"),
             lab_id=lab.id,
             lab_hash=digest(lab.model_dump(mode="json")),

@@ -52,6 +52,53 @@ def parse_ospf_peers(text):
     return {"recognized": recognized, "peers": peers}
 
 
+def parse_routing_table(text):
+    """Limited active-route brief format, including same-prefix continuation rows.
+
+    Reference: H3C Basic IP routing commands, display ip routing-table.
+    https://www.h3c.com/en/d_202207/1654955_294551_0.htm
+    """
+    routes, recognized, prefix = [], False, None
+    for line in text.splitlines():
+        fields = line.split()
+        if fields == ["Destination/Mask", "Proto", "Pre", "Cost", "NextHop", "Interface"]:
+            recognized = True
+            continue
+        if not recognized or not fields or re.fullmatch(r"[<\[].*[>\]]", line.strip()):
+            continue
+        try:
+            if "/" in fields[0] and fields[0][0].isdigit():
+                if len(fields) != 6:
+                    raise ValueError("Unsupported route columns")
+                prefix = str(IPv4Network(fields[0]))
+                values = fields[1:]
+            elif len(fields) == 5 and prefix is not None:
+                values = fields
+            else:
+                raise ValueError("Unrecognized route row")
+            protocol, preference, cost, hop, interface = values
+            if not re.fullmatch(r"[A-Za-z][A-Za-z_/-]*", protocol) or not re.fullmatch(
+                r"[\w./:-]{1,80}", interface
+            ):
+                raise ValueError("Invalid route fields")
+            preference, cost = int(preference), int(cost)
+            if preference < 0 or cost < 0 or len(routes) >= 8192:
+                raise ValueError("Invalid or oversized route table")
+            routes.append(
+                {
+                    "network": prefix,
+                    "protocol": protocol.upper(),
+                    "preference": preference,
+                    "cost": cost,
+                    "next_hop": str(IPv4Address(hop)),
+                    "interface": interface,
+                }
+            )
+        except (ValueError, IndexError):
+            return {"recognized": False, "routes": [], "reason": "Unsupported route table output"}
+    return {"recognized": recognized, "routes": routes}
+
+
 def blank_state(interfaces):
     return {
         "vlans": {"1": {"name": None}},
