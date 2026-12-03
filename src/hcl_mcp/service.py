@@ -132,7 +132,11 @@ class Service:
         }
         try:
             project = self.store.get("project", lab_id)
-            result.update(native_links=project["native_links"], source="hcl_project_files")
+            result.update(
+                native_links=project["native_links"],
+                native_devices=project.get("native_devices", []),
+                source="hcl_project_files",
+            )
         except DomainError as exc:
             if exc.code != "NOT_FOUND":
                 raise
@@ -149,7 +153,9 @@ class Service:
             "device_query": "supported" if lab.backend == "demo" else "unverified",
             "live_apply": "unverified" if lab.backend == "live" else "unsupported",
             "live_apply_gate": "local per-plan grant with --allow-live; never granted by MCP",
-            "hcl_project_generation": "unverified",
+            "hcl_project_generation": "offline_native_net",
+            "hcl_project_format": "hcl-net-3.0.1",
+            "hcl_gui_open": "unverified",
             "hcl_start_stop": "unverified",
             "lab_run_orchestration": "test_driver_only",
             "route_verification": "limited_active_route_parser",
@@ -675,6 +681,21 @@ class Service:
     def cancel_lab_run(self, run_id):
         return self.lab_runs.cancel(run_id)
 
+    def get_project_catalog(self):
+        from hcl_mcp.project_builder import catalog
+
+        return catalog()
+
+    def preview_project(self, **params):
+        from hcl_mcp.project_builder import preview
+
+        return preview(self.settings, params)
+
+    def create_project(self, **params):
+        from hcl_mcp.project_builder import generate
+
+        return generate(self.settings, params)
+
     def dispatch(self, method, params):
         handlers = {
             "hcl_" + name: getattr(self, name)
@@ -699,6 +720,9 @@ class Service:
                 "submit_lab_run",
                 "get_lab_run",
                 "cancel_lab_run",
+                "get_project_catalog",
+                "preview_project",
+                "create_project",
             )
         }
         if method not in handlers:

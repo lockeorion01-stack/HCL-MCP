@@ -1,0 +1,73 @@
+# HCL 原生拓扑工程生成
+
+自 0.1.7 起，可以把结构化的设备、端口、连线和坐标写成 **HCL 3.0.1 风格的 `.net` 导入文件**，同时生成 SVG 拓扑预览和回执。生成过程不需要 lab-runtime profile，也不需要启动 HCL。
+
+这补上了原来只有工程读取、配置计划和软件实验编排的缺口。文件结构校验与 HCL 客户端验收分别记录：`structure_verified=true` 表示设备、坐标和双向连线已精确读回；`gui_open_verified=false`、`hcl_runtime_verified=false` 表示尚未在 HCL 窗口打开或验证镜像运行。自动打开工程、创建 VM 和启动设备仍未启用。
+
+## 生成入口
+
+三个 MCP 工具都使用 `{"params": {...}}`：
+
+| 工具 | 用途 |
+|---|---|
+| `hcl_get_project_catalog` | 查询已观察的型号、slot 默认值及原生端口子集 |
+| `hcl_preview_project` | 校验拓扑，计算坐标和精确 `request_digest`，不写文件 |
+| `hcl_create_project` | 使用相同请求和摘要生成新目录，返回文件路径、哈希及验收范围 |
+
+DSH 默认名称分别带 `mcp__hcl__` 前缀。先查询目录，再预览，再生成；改变任何请求字段后需重新预览。写入范围是本地已授权的项目根目录，文件生成不会授予设备配置或实验生命周期权限。
+
+请求样例见 [native-topology.json](../examples/native-topology.json)。`output_parent` 必须是已存在、已授权的绝对目录；`directory_name` 是新目录和 `.net` 文件的 basename，不接受路径片段、Windows 保留名或覆盖。
+
+`devices` 支持 1–64 台，设备 ID 和设备名分别唯一，名称只接受 ASCII 字母开头的字母、数字、下划线与横线。`name` 为工程显示标题，可使用中文。每台设备可指定 `x/y`，两者须同时提供；省略时按 `layout="grid"` 或 `"circle"` 自动布局，并避开已指定的设备位置。`notes` 支持最多 100 条单行文字及坐标。
+
+`links` 最多 256 条，端点字段为 `device` 和 `port`。这里的 `GE_0/1`、`XGE_0/49` 是 HCL 画布端口，**不能直接当作 Comware CLI 接口名**。拒绝不存在的设备、重复占用的端口、自环和目录未覆盖的端口。
+
+## 本地 CLI 示例
+
+以下示例在项目源码目录执行；已有状态可使用其原有 home 和 roots。示例单独初始化一个 home，不更改活动 DSH profile：
+
+```powershell
+$labs = Join-Path $env:USERPROFILE 'HCL-Labs'
+New-Item -ItemType Directory -Force $labs | Out-Null
+$homePath = Join-Path $labs '.workbench'
+.\.venv\Scripts\python.exe -m hcl_mcp --home $homePath init --root $labs
+
+$request = Get-Content examples/native-topology.json -Raw | ConvertFrom-Json
+$request.output_parent = $labs
+$requestPath = Join-Path $labs 'native-request.json'
+$request | ConvertTo-Json -Depth 20 | Set-Content $requestPath -Encoding utf8
+
+.\.venv\Scripts\python.exe -m hcl_mcp --home $homePath project catalog
+$preview = .\.venv\Scripts\python.exe -m hcl_mcp --home $homePath project preview $requestPath | ConvertFrom-Json
+$created = .\.venv\Scripts\python.exe -m hcl_mcp --home $homePath project create $requestPath --digest $preview.request_digest | ConvertFrom-Json
+$created.project_file
+$created.svg_path
+.\.venv\Scripts\python.exe -m hcl_mcp --home $homePath stop
+```
+
+DSH 用户可通过安装目录中的 `node dsh/launcher.mjs --cli project ...` 使用相同命令；请求文件和输出目录必须在该实例的授权根目录中，根目录可通过 `hcl_inspect_environment.project_roots` 查询。
+
+生成的目录内容：
+
+```text
+campus-demo/
+  campus-demo.net            # 导入 HCL 的目标文件
+  project.json               # 工作台读取所需的伴随元数据
+  deviceversion.txt          # 真实样例中的历史版本提示
+  topology.svg               # 离线拓扑预览，不是 HCL 截图
+  generation-receipt.json    # 请求摘要、文件哈希、精确拓扑及验证范围
+```
+
+`project.json` 仅保存 `projectInfo.name` 和 `deviceInfoList[].resourceName`，不声称覆盖厂商所有工程元数据。`deviceversion.txt` 是样例的历史提示，不表示本机安装了对应镜像。没有打包设备镜像或保存配置。请在 HCL 中选择导入生成的 `.net`，核对型号、端口及布局，按本机安装的镜像处理兼容性提示。首次 GUI 验收前不应标记为 HCL 已验证。
+
+如需工作台继续读取，可在本地使用 `register <生成目录>`；`get_topology` 返回 `native_devices` 中的原生 ID、型号和坐标，以及 `native_links`。CLI 接口和设备端点仍需通过本地 manifest 显式登记。
+
+## 型号与格式证据
+
+目录为已观察子集，当前包含 `S6850`、`S5820V2-54QS-GE`、`VSR-88`、`PC`、`F1060`；不推断完整的硬件端口范围，也没有把 VSR-88 自动换名为 MSR36-20。未覆盖型号返回 `UNSUPPORTED_MODEL`；未覆盖端口返回 `UNSUPPORTED_NATIVE_PORT`。扩展目录时应先取得目标 HCL 保存的样例并补充独立格式断言。
+
+格式观察来自 [furoute/H3C-Networking-Virtual 固定提交 12dd6676](https://github.com/furoute/H3C-Networking-Virtual/tree/12dd667692a4b98fbab8eea0f112c9b9b53467bc)：`DRNI/Project/drni.net`、`IRF3.1/Project/irf3_new.net` 及 `Project/` 下的校园网、数据中心工程。原仓库说明可用 HCL 导入 `.net`；本实现独立编写，提取设备字段、坐标、slot、端口及双向连线等格式事实，不随包分发其配置磁盘或业务配置。
+
+新文件采用 `autostart=False`、`[vbox 127.0.0.1:16600]`、唯一设备 ID、局部管理单播 MAC、双向端口引用和 `[GNS3-DATA]` 坐标/注释。生成器先写同一父目录的临时目录，精确读回设备、坐标和连线后再发布；失败清理临时目录。共享目标锁防止工作台并发覆盖，已存在的目录、文件或链接一律拒绝，用户原工程不作为编辑目标。
+
+本轮代码和 DSH 宿主验证不等于厂商兼容性认证。不同 HCL 版本的工程导入、图标、镜像、Console 和设备运行状态仍需在目标安装上实际验收。

@@ -1,11 +1,14 @@
 # MCP 接口
 
 所有工具输入均为 `{"params": {...}}`。返回结构化 JSON；业务错误使用 MCP is_error=true 和稳定错误码。
-协议使用 SDK 的标准字段与协商机制。0.1.6 保留 21 个工具，均有注解与输出 schema；四个软件实验任务入口自 v0.1.5 引入。
+协议使用 SDK 的标准字段与协商机制。0.1.7 合计 24 个工具，均有注解与输出 schema；新增三个原生工程入口，四个软件实验任务入口自 v0.1.5 引入。
 
 | 工具 | params |
 |---|---|
 | hcl_search_commands | `query="", limit=4, offset=0` |
+| hcl_get_project_catalog | `{}`；已观察型号及原生端口子集 |
+| hcl_preview_project | `name, directory_name, output_parent, devices[{id,name,model,x?,y?}], links[{a:{device,port},b:{device,port}}]=[], notes[{text,x,y}]=[], layout="grid"` |
+| hcl_create_project | 同一工程请求及 `request_digest`；生成新目录，拒绝覆盖 |
 | hcl_inspect_environment | `{}` |
 | hcl_list_projects | `limit=25, offset=0` |
 | hcl_get_topology | `lab_id` |
@@ -28,6 +31,10 @@
 | hcl_cancel_lab_run | `run_id` |
 
 设备意图字段见 `examples/intent.yaml`；schema 拒绝额外参数。不会接受 `approved=true`、任意 shell 或用户提供的命令列表。
+
+## 原生拓扑工程
+
+工程接口写出 HCL 3.0.1 风格 `.net` 导入文件，附伴随元数据、SVG 和哈希回执。先使用目录中的原生型号/端口预览，再提交精确摘要。无需 runtime profile，不启动设备，不授予配置或生命周期权限。`structure_verified` 与 `gui_open_verified` 独立，后者当前为 false。完整输入、CLI 和格式证据见 [原生工程生成](NATIVE_PROJECTS.md)。
 
 ## 软件实验级任务
 

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 from pathlib import Path
 
@@ -66,7 +67,7 @@ def inspect_hcl(settings: Settings, raw):
             raise DomainError("PROJECT_FORMAT", "Missing/invalid device_id") from exc
         if number < 1 or number in [d["native_id"] for d in native.values()]:
             raise DomainError("PROJECT_FORMAT", "Duplicate/invalid native device ID")
-        native[name] = {"native_id": number, "fields": fields}
+        native[name] = {"native_id": number, "model": label[: -(len(name) + 1)], "fields": fields}
         devices.append(
             {
                 "id": f"device-{number}",
@@ -98,8 +99,21 @@ def inspect_hcl(settings: Settings, raw):
         source_ref=str(path),
         source_revision=project_hash,
     )
+    canvas = []
+    for name, item in native.items():
+        position = {}
+        for axis in ("x", "y"):
+            try:
+                value = float(item["fields"].get(axis))
+                position[axis] = value if math.isfinite(value) else None
+            except (ValueError, TypeError):
+                position[axis] = None
+        canvas.append(
+            {"name": name, "model": item["model"], "native_id": item["native_id"], **position}
+        )
     return {
         "lab": lab.model_dump(mode="json"),
+        "native_devices": canvas,
         "native_links": [list(e) for e in sorted(links)],
         "project_hash": project_hash,
         "runtime_verified": False,

@@ -130,7 +130,7 @@ def test_real_mcp_lab_run_survives_client_exit_and_requires_local_policy(tmp_pat
     async def scenario():
         async with Client(transport) as client:
             names = {tool.name for tool in (await client.list_tools()).tools}
-            assert len(names) == 21
+            assert len(names) == 24
             assert {
                 "hcl_preview_lab_run",
                 "hcl_submit_lab_run",

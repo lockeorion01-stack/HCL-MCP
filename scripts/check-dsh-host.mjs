@@ -32,8 +32,10 @@ async function verify() {
   const owned = await mkdtemp(join(tmpdir(), 'hcl-native-check-'))
   const stateDir = join(owned, 'state')
   const python = argv.includes('--managed') ? undefined : resolve(option('--python') || join(project, '.venv', 'Scripts', 'python.exe'))
+  const runtimeDir = option('--runtime-dir') ? resolve(option('--runtime-dir')) : undefined
   const launcher = join(pluginRoot, 'dsh', 'launcher.mjs')
-  const launchArgs = ['--state-dir', stateDir, ...(python ? ['--python', python] : [])]
+  const launchArgs = ['--state-dir', stateDir, ...(python ? ['--python', python] : []),
+    ...(runtimeDir ? ['--runtime-dir', runtimeDir] : [])]
   const cli = async args => JSON.parse((await run(process.execPath, [launcher, ...launchArgs, '--cli', ...args],
     {timeout: 180000, env: {...process.env, ELECTRON_RUN_AS_NODE: '1', PYTHONUTF8: '1'}})).stdout)
   const fibers = []
@@ -55,12 +57,14 @@ async function verify() {
     const {connectBridge} = await import(pathToFileURL(join(pluginRoot, 'dsh/connection.mjs')).href)
     const startupRetry = await verifyInitialConnectionRetry(context, mcpClient, connectBridge, owned)
     const plugin = await import(pathToFileURL(join(pluginRoot, 'index.js')).href)
-    const config = plugin.Config({stateDir, ...(python ? {pythonExecutable: python} : {}), startupTimeoutMs: 900000})
+    const config = plugin.Config({stateDir, ...(python ? {pythonExecutable: python} : {}),
+      ...(runtimeDir ? {runtimeDir} : {}), startupTimeoutMs: 900000})
     mounted = await context.plugin(plugin, config)
     disposeExecutor = context.tools.setExecutor(new NativeToolExecutor(context))
     const names = context.tools.definitions().map(item => item.name).sort()
-    assert.equal(names.length, 21)
-    for (const name of ['preview_lab_run', 'submit_lab_run', 'get_lab_run', 'cancel_lab_run']) {
+    assert.equal(names.length, 24)
+    for (const name of ['preview_lab_run', 'submit_lab_run', 'get_lab_run', 'cancel_lab_run',
+      'get_project_catalog', 'preview_project', 'create_project']) {
       assert.ok(names.includes('mcp__hcl__hcl_' + name))
     }
     assert.ok(names.includes('mcp__hcl__hcl_inspect_environment'))
@@ -84,6 +88,24 @@ async function verify() {
     const initialEnvironment = unwrap(await invoke('hcl_inspect_environment', {}))
     assert.equal(initialEnvironment.version, manifest.version)
     assert.ok(Number.isSafeInteger(initialEnvironment.worker_pid))
+    const projectCatalog = unwrap(await invoke('hcl_get_project_catalog', {}))
+    assert.equal(projectCatalog.format, 'hcl-net-3.0.1')
+    const projectRequest = {name: 'DSH native canvas check', directory_name: 'native-canvas',
+      output_parent: join(stateDir, 'labs'), devices: [
+        {id: 'sw1', name: 'SW1', model: 'S6850'}, {id: 'pc1', name: 'PC1', model: 'PC'},
+      ], links: [{a: {device: 'sw1', port: 'GE_0/1'}, b: {device: 'pc1', port: 'GE_0/1'}}]}
+    const projectPreview = unwrap(await invoke('hcl_preview_project', projectRequest))
+    const nativeProject = unwrap(await invoke('hcl_create_project', {...projectRequest,
+      request_digest: projectPreview.request_digest}))
+    assert.equal(nativeProject.structure_verified, true)
+    assert.equal(nativeProject.gui_open_verified, false)
+    assert.equal(nativeProject.link_count, 1)
+    assert.match(await readFile(nativeProject.project_file, 'utf8'), /GE_0\/1 = PC1 GE_0\/1/)
+    await access(nativeProject.svg_path)
+    const overwritten = await invoke('hcl_create_project', {...projectRequest,
+      request_digest: projectPreview.request_digest})
+    assert.equal(overwritten.isError, true)
+    assert.match(JSON.stringify(overwritten), /PROJECT_EXISTS/)
     const topology = unwrap(await invoke('hcl_get_topology', {lab_id: 'example-lab'}))
     assert.equal(topology.lab.backend, 'demo')
     const plan = unwrap(await invoke('hcl_create_plan', {lab_id: 'example-lab', devices: [{
@@ -139,7 +161,11 @@ async function verify() {
     assert.equal(unwrap(await invoke('hcl_inspect_environment', {})).worker_pid, initialEnvironment.worker_pid)
     return {ok: true, version: manifest.version, dsh_runtime: runtime, tools: names.length,
       managed_python: !python, native_registry_verified: true, local_grant_enforced: true,
+      python_package_path: initialEnvironment.package_path,
+      python_executable: initialEnvironment.python_executable,
       offline_command_reference_verified: true, command_guidance_in_system_prompt: true,
+      native_project_generation_verified: true, native_project_overwrite_rejected: true,
+      hcl_gui_open_verified: false,
       demo_job: job.status, report_created: true, unload_and_reload_verified: true,
       worker_survives_reload_verified: true,
       lab_run_test_verified: true, lab_run_checks: labRun.checks_total,
@@ -264,7 +290,9 @@ async function main() {
   await mkdir(dirname(output), {recursive: true})
   const result = spawnSync(app, ['--expose-internals', fileURLToPath(import.meta.url), '--inside', modules,
     '--report', output, ...(option('--plugin-root') ? ['--plugin-root', resolve(option('--plugin-root'))] : []),
-    ...(option('--python') ? ['--python', resolve(option('--python'))] : []), ...(argv.includes('--managed') ? ['--managed'] : [])],
+    ...(option('--python') ? ['--python', resolve(option('--python'))] : []),
+    ...(option('--runtime-dir') ? ['--runtime-dir', resolve(option('--runtime-dir'))] : []),
+    ...(argv.includes('--managed') ? ['--managed'] : [])],
   {env: {...process.env, ELECTRON_RUN_AS_NODE: '1', __COMPAT_LAYER: 'RunAsInvoker'},
     windowsHide: true, encoding: 'utf8', timeout: 1000000})
   if (result.error) throw result.error

@@ -1,14 +1,14 @@
 # HCL-MCP 使用者指南
 
-> 0.1.6 修复 DSH 初次连接失败后的启动重试，保留 21 个 MCP 工具。软件实验的运行方式见 [软件实验任务指南](docs/LAB_RUNS.md)，真实 HCL 生命周期尚未启用。
+> 0.1.7 新增原生 `.net` 拓扑工程生成，合计 24 个 MCP 工具。请看 [原生工程生成指南](docs/NATIVE_PROJECTS.md)：可指定设备、连线和坐标，生成 SVG 预览；HCL GUI 打开和真实生命周期仍未验证。
 
 这份文档由项目开发者面向实际使用者编写，帮助你从安装、配置模拟演示，逐步走到已有 HCL 实验的设备联调。阅读本指南不需要了解 Python 源码或 MCP 的实现细节。
 
-适用版本为 **0.1.6**，主要软件验证环境为 **Windows x64**。
+适用版本为 **0.1.7**，主要软件验证环境为 **Windows x64**。
 
 DSH 插件会在启用时准备 Python。安装步骤见 [DSH 原生插件指南](docs/DSH.md)。
 
-> 建议先完成配置模拟演示，确认本地工具可用，再连接自己的实验设备。当前版本尚未完成真实 HCL/Comware 镜像兼容验收，工程生成、画布操作和 VM 启停还没有开放执行工具。
+> 建议先完成配置模拟演示，确认本地工具可用，再连接自己的实验设备。当前版本已开放离线 `.net` 工程生成；真实 HCL/Comware 镜像兼容验收、在线画布操作和 VM 启停仍未完成。
 
 ## 1. 你能用它做什么
 
@@ -262,7 +262,7 @@ $runtime = pnpm exec hcl-mcp-dsh --prepare | ConvertFrom-Json
 - 使用其他 JSON 结构、TOML 或表单的客户端，分别填写输出中的 `command`、`args`、`env`；不要把整段 JSON 直接当成通用导入文件。
 - `command` 是实际 Python 路径，`args` 中的 `--home` 是实际状态目录；它们不是 HTTP URL。解释器或目录变动后重新生成配置。
 
-连接后先让 Agent 发现工具，再调用 `hcl_search_commands` 和 `hcl_inspect_environment` 做只读检查。应能发现 21 个原始名称以 `hcl_` 开头的工具，Worker 版本应为 `0.1.6`。客户端添加前缀时，以实际工具列表为准。
+连接后先让 Agent 发现工具，再调用 `hcl_search_commands` 和 `hcl_inspect_environment` 做只读检查。应能发现 24 个原始名称以 `hcl_` 开头的工具，Worker 版本应为 `0.1.7`。客户端添加前缀时，以实际工具列表为准。
 
 Windows 上建议先从独立本地终端准备 Worker：源码安装使用同一状态目录运行 `doctor`，DSH 安装使用上面的 `--prepare`。若客户端禁止进程脱离其 Windows Job Object，会返回 `WORKER_DETACH_UNAVAILABLE`；准备完成后再连接客户端。
 
@@ -285,7 +285,7 @@ Windows 上建议先从独立本地终端准备 Worker：源码安装使用同�
 
 ### 6.7 查阅离线命令知识库
 
-装好 0.1.6 后即可查询。DSH 用户在工具列表中找 `mcp__hcl__hcl_search_commands`，其他 MCP 客户端找 `hcl_search_commands` 或带客户端前缀的同名工具。可以在对话中这样提问。
+装好 0.1.7 后即可查询。DSH 用户在工具列表中找 `mcp__hcl__hcl_search_commands`，其他 MCP 客户端找 `hcl_search_commands` 或带客户端前缀的同名工具。可以在对话中这样提问。
 
 > 请用 HCL 本地知识库查 Trunk 放行 VLAN 20 和 30 的命令，告诉我从哪个视图进入、要先做什么、执行后怎么核对。只做查询。
 

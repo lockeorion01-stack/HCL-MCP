@@ -42,6 +42,18 @@ def parser():
     sub.add_parser("stop", help="Gracefully stop this workbench's worker")
     sub.add_parser("doctor", help="Inspect runtime")
     sub.add_parser("projects", help="List registered and discoverable projects")
+    project = sub.add_parser("project", help="Generate offline native HCL .net import projects")
+    project_commands = project.add_subparsers(dest="project_command", required=True)
+    project_commands.add_parser("catalog", help="List observed models and native port subsets")
+    for name in ("preview", "create"):
+        command = project_commands.add_parser(name)
+        command.add_argument(
+            "path", type=Path, help="Topology request JSON/YAML in an authorized root"
+        )
+        if name == "create":
+            command.add_argument(
+                "--digest", required=True, help="Exact request_digest from preview"
+            )
     reg = sub.add_parser("register", help="Trust a local manifest or read-only HCL project")
     reg.add_argument("path", type=Path)
     reg.add_argument(
@@ -213,6 +225,20 @@ def main():
             return
         if args.command == "stop":
             emit(client.stop())
+        elif args.command == "project":
+            request = (
+                {}
+                if args.project_command == "catalog"
+                else load_data(settings.allowed_path(args.path))
+            )
+            method = {
+                "catalog": "get_project_catalog",
+                "preview": "preview_project",
+                "create": "create_project",
+            }[args.project_command]
+            if args.project_command == "create":
+                request["request_digest"] = args.digest
+            emit(client.call("hcl_" + method, **request))
         elif args.command == "register":
             emit(register(settings, Store(settings.home), args.path, replace=args.replace))
         elif args.command == "grant":

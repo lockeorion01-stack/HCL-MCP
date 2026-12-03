@@ -43,7 +43,7 @@ def test_mcp_schema_and_errors_in_process(service):
         app = create_server(service.settings, client=LocalClient())
         async with Client(app) as client:
             tools = (await client.list_tools()).tools
-            assert len(tools) == 21
+            assert len(tools) == 24
             assert all(t.output_schema is not None for t in tools)
             assert not any("grant" in t.name or "shell" in t.name for t in tools)
             result = await client.call_tool("hcl_get_topology", {"params": {"lab_id": "test-lab"}})

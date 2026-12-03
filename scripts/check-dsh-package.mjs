@@ -25,6 +25,8 @@ for (const file of ['index.js', 'package.json', 'cordis.patch.yml', 'dsh/launche
   'src/hcl_mcp/__main__.py', 'src/hcl_mcp/command_reference.yaml',
   'src/hcl_mcp/lab_runs.py', 'src/hcl_mcp/lab_models.py', 'src/hcl_mcp/lab_scenarios.py',
   'src/hcl_mcp/lab_project.py', 'src/hcl_mcp/hcl_runtime.py',
+  'src/hcl_mcp/project_builder.py', 'src/hcl_mcp/project_models.py',
+  'docs/NATIVE_PROJECTS.md', 'examples/native-topology.json',
   'pyproject.toml', 'uv.lock', 'examples/demo.lab.yaml']) {
   assert.ok(paths.has(file), 'Missing required package file: ' + file)
 }

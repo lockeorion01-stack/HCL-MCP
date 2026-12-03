@@ -1,0 +1,20 @@
+{
+  "name": "Campus teaching lab",
+  "directory_name": "campus-demo",
+  "output_parent": "C:/HCL-Labs",
+  "devices": [
+    {"id": "r1", "name": "R1", "model": "VSR-88", "x": 0, "y": -180},
+    {"id": "sw1", "name": "SW1", "model": "S6850", "x": -260, "y": 0},
+    {"id": "sw2", "name": "SW2", "model": "S5820V2-54QS-GE", "x": 260, "y": 0},
+    {"id": "pc1", "name": "PC1", "model": "PC", "x": -260, "y": 180},
+    {"id": "pc2", "name": "PC2", "model": "PC", "x": 260, "y": 180}
+  ],
+  "links": [
+    {"a": {"device": "r1", "port": "GE_0/0"}, "b": {"device": "sw1", "port": "GE_0/1"}},
+    {"a": {"device": "r1", "port": "GE_0/1"}, "b": {"device": "sw2", "port": "GE_0/1"}},
+    {"a": {"device": "sw1", "port": "GE_0/2"}, "b": {"device": "pc1", "port": "GE_0/1"}},
+    {"a": {"device": "sw2", "port": "GE_0/2"}, "b": {"device": "pc2", "port": "GE_0/1"}}
+  ],
+  "notes": [{"text": "Campus teaching lab", "x": 0, "y": -280}],
+  "layout": "grid"
+}

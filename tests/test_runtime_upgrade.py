@@ -232,7 +232,7 @@ def test_old_worker_upgrade_requires_stop_then_new_mcp_discovers_reference(old_w
         transport = StdioServerParameters(command="node", args=arguments, env=environment)
         async with Client(transport) as client:
             tools = (await client.list_tools()).tools
-            assert len(tools) == 21
+            assert len(tools) == 24
             assert "hcl_search_commands" in {tool.name for tool in tools}
             reference = await client.call_tool(
                 "hcl_search_commands", {"params": {"query": "Trunk 放行 VLAN", "limit": 1}}
