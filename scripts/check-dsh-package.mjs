@@ -21,7 +21,7 @@ const info = JSON.parse(packed.stdout)[0]
 const paths = new Set(info.files.map(item => item.path))
 for (const file of ['index.js', 'package.json', 'cordis.patch.yml', 'dsh/launcher.mjs',
   'dsh/runtime.mjs', 'dsh/mutex.ps1', 'dsh/archive.ps1', 'src/hcl_mcp/server.py',
-  'dsh/maintenance.mjs', 'dsh/maintenance.py',
+  'dsh/maintenance.mjs', 'dsh/maintenance.py', 'dsh/connection.mjs',
   'src/hcl_mcp/__main__.py', 'src/hcl_mcp/command_reference.yaml',
   'src/hcl_mcp/lab_runs.py', 'src/hcl_mcp/lab_models.py', 'src/hcl_mcp/lab_scenarios.py',
   'src/hcl_mcp/lab_project.py', 'src/hcl_mcp/hcl_runtime.py',

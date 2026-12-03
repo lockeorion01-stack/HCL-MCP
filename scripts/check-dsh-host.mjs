@@ -21,9 +21,9 @@ async function verify() {
   const pluginRoot = resolve(option('--plugin-root') || project)
   const manifest = JSON.parse(await readFile(join(pluginRoot, 'package.json'), 'utf8'))
   const fromHost = name => import(pathToFileURL(join(modules, '@deepseek-ai', name, 'lib/index.js')).href)
-  const [{Context}, boot, {ToolsService}, {default: SystemPrompt}, {NativeToolExecutor}] = await Promise.all([
+  const [{Context}, boot, {ToolsService}, {default: SystemPrompt}, {NativeToolExecutor}, mcpClient] = await Promise.all([
     fromHost('cordis'), fromHost('dsh-app-boot'), fromHost('dsh-tools'),
-    fromHost('dsh-system-prompt'), fromHost('dsh-tool-executor-native'),
+    fromHost('dsh-system-prompt'), fromHost('dsh-tool-executor-native'), fromHost('dsh-mcp-client'),
   ])
   const runtime = boot.getDshRuntimeVersion()
   assert.equal(boot.evaluatePluginCompatibility(manifest, {}, runtime), undefined)
@@ -52,6 +52,8 @@ async function verify() {
     fibers.push(await context.plugin(boot.PluginPackages, {resolution}))
     fibers.push(await context.plugin(SystemPrompt, {}))
     fibers.push(await context.plugin(ToolsService))
+    const {connectBridge} = await import(pathToFileURL(join(pluginRoot, 'dsh/connection.mjs')).href)
+    const startupRetry = await verifyInitialConnectionRetry(context, mcpClient, connectBridge, owned)
     const plugin = await import(pathToFileURL(join(pluginRoot, 'index.js')).href)
     const config = plugin.Config({stateDir, ...(python ? {pythonExecutable: python} : {}), startupTimeoutMs: 900000})
     mounted = await context.plugin(plugin, config)
@@ -141,6 +143,9 @@ async function verify() {
       demo_job: job.status, report_created: true, unload_and_reload_verified: true,
       worker_survives_reload_verified: true,
       lab_run_test_verified: true, lab_run_checks: labRun.checks_total,
+      transient_startup_retry_verified: startupRetry.recovered,
+      fail_fast_retry_cancellation_reproduced: startupRetry.original_failure_reproduced,
+      permanent_startup_failure_rejected: startupRetry.permanent_failure_rejected,
       active_profile_modified: false, model_called: false, hcl_runtime_verified: false}
   } finally {
     if (mounted) await mounted.dispose()
@@ -150,6 +155,97 @@ async function verify() {
     assert.equal(dirname(owned), tmpdir())
     assert.ok(owned.startsWith(join(tmpdir(), 'hcl-native-check-')))
     await rm(owned, {recursive: true, force: true, maxRetries: 10, retryDelay: 100})
+  }
+}
+
+async function verifyInitialConnectionRetry(context, mcpClient, connectBridge, root) {
+  const server = join(root, 'transient-mcp-server.mjs')
+  const attempts = join(root, 'transient-mcp-attempts.txt')
+  await writeFile(server, `
+import {existsSync, readFileSync, writeFileSync} from 'node:fs'
+const attemptsPath = process.argv[2]
+const attempts = existsSync(attemptsPath) ? Number(readFileSync(attemptsPath, 'utf8')) : 0
+writeFileSync(attemptsPath, String(attempts + 1))
+// DSH first tries two protocol versions. Fail both so recovery must use
+// the connection supervisor rather than the SDK's version fallback.
+if (attempts < 2 || process.argv[3] === 'always-fail') {
+  process.stderr.write('intentional startup failure for retry verification\\n')
+  process.exit(17)
+}
+function reply(id, result) {
+  process.stdout.write(JSON.stringify({jsonrpc: '2.0', id, result}) + '\\n')
+}
+let buffer = ''
+process.stdin.setEncoding('utf8')
+process.stdin.on('data', chunk => {
+  buffer += chunk
+  let end
+  while ((end = buffer.indexOf('\\n')) >= 0) {
+    const line = buffer.slice(0, end)
+    buffer = buffer.slice(end + 1)
+    if (!line.trim()) continue
+    const request = JSON.parse(line)
+    if (request.id === undefined) continue
+    if (request.method === 'initialize') {
+      reply(request.id, {protocolVersion: request.params.protocolVersion, capabilities: {tools: {}},
+        serverInfo: {name: 'transient-startup-retry-test', version: '1.0.0'}})
+    } else if (request.method === 'tools/list') {
+      reply(request.id, {tools: [{name: 'retry_probe', description: 'Startup retry probe',
+        inputSchema: {type: 'object', properties: {}, additionalProperties: false}}]})
+    } else reply(request.id, {})
+  }
+})
+`)
+  const fibers = []
+  const settings = mcpClient.Config({
+    transport: 'stdio',
+    serverName: 'hcl-startup-retry-check',
+    command: process.execPath,
+    args: [server, attempts],
+    env: {ELECTRON_RUN_AS_NODE: '1'},
+    startupTimeoutMs: 15000,
+    closeTimeoutMs: 1000,
+    failOnStartupError: true,
+    expandTemplates: false,
+    reconnect: {enabled: true, initialDelayMs: 25, maxDelayMs: 100, maxAttempts: 3},
+  })
+  const expected = 'mcp__hcl-startup-retry-check__retry_probe'
+  const adapter = {name: 'hcl-retry-check', inject: ['tools'], async apply(ctx, config) {
+    await connectBridge(ctx, mcpClient, config)
+  }}
+  try {
+    const original = context.plugin(mcpClient, settings)
+    fibers.push(original)
+    await assert.rejects(Promise.resolve(original), /initial connection or tool synchronization failed/)
+    await original.dispose()
+    await delay(100)
+    assert.equal(Number(await readFile(attempts, 'utf8')), 2,
+      'fail-fast activation should cancel the supervisor after both protocol attempts fail')
+    assert.ok(!context.tools.definitions().some(tool => tool.name === expected))
+
+    await writeFile(attempts, '0')
+    const recovered = context.plugin(adapter, settings)
+    fibers.push(recovered)
+    await recovered
+    assert.ok(context.tools.definitions().some(tool => tool.name === expected),
+      'activation returned before the retried connection synchronized its tool')
+    const recoveredAttempts = Number(await readFile(attempts, 'utf8'))
+    assert.ok(recoveredAttempts > 2 && recoveredAttempts <= 8,
+      'expected bounded retries after the failed initial connection')
+    await recovered.dispose()
+    assert.ok(!context.tools.definitions().some(tool => tool.name === expected))
+
+    const persistentAttempts = join(root, 'persistent-mcp-attempts.txt')
+    const failed = context.plugin(adapter, {...settings, args: [server, persistentAttempts, 'always-fail']})
+    fibers.push(failed)
+    await assert.rejects(Promise.resolve(failed), /MCP_STARTUP_FAILED: gave-up/)
+    const failedAttempts = Number(await readFile(persistentAttempts, 'utf8'))
+    assert.ok(failedAttempts > recoveredAttempts && failedAttempts <= 8,
+      'a permanent failure must exhaust the bounded retry budget instead of activating')
+    assert.ok(!context.tools.definitions().some(tool => tool.name === expected))
+    return {recovered: true, original_failure_reproduced: true, permanent_failure_rejected: true}
+  } finally {
+    for (const fiber of fibers.reverse()) await fiber.dispose()
   }
 }
 

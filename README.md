@@ -1,6 +1,6 @@
 # HCL-MCP
 
-> 0.1.5 提供环境预检、21 个 MCP 工具及软件实验任务。运行方式见 [软件实验任务指南](docs/LAB_RUNS.md)；实验级编排使用明确标记的测试驱动，真实 HCL 生命周期尚未启用。
+> 0.1.6 提供环境预检、21 个 MCP 工具及软件实验任务。运行方式见 [软件实验任务指南](docs/LAB_RUNS.md)；实验级编排使用明确标记的测试驱动，真实 HCL 生命周期尚未启用。
 
 **HCL MCP Workbench** 是面向 H3C HCL 网络实验的本地自动化工作台，将工程读取、Comware 配置规划、受控执行和实验验收接入 MCP 客户端。
 
@@ -8,15 +8,15 @@
 
 **第一次使用请先阅读 [使用者指南](README_USER.md)**：按实际操作顺序介绍安装、演示、计划执行、MCP 接入、真实设备联调和常见问题。
 
-**0.1.5 增加软件实验任务编排与路由验收。** 同时保留独立维护、只读诊断和随包安装的 H3C Comware 7 命令知识库。DSH 安装及升级步骤见 [原生插件安装指南](docs/DSH.md)。
+**0.1.6 修复 DSH 初次连接失败后自动重试被取消的问题。** 保留软件实验任务编排、路由验收、独立维护、只读诊断和随包安装的 H3C Comware 7 命令知识库。DSH 安装及升级步骤见 [原生插件安装指南](docs/DSH.md)。
 
 | 项目 | 当前版本/范围 |
 |---|---|
-| 项目版本 | `0.1.5` |
+| 项目版本 | `0.1.6` |
 | 运行环境 | Python `3.12+`；主要验证环境为 Windows x64 |
 | MCP SDK | 官方 Python SDK `mcp==2.3.0` |
 | 接入方式 | DSH 原生插件 / 通用 MCP stdio + 单实例 Worker |
-| 软件测试 | Python 102 项、Node 20 项 · [DSH 适配验证](docs/DSH_VALIDATION.md) |
+| 软件测试 | Python 102 项、Node 27 项 · [DSH 适配验证](docs/DSH_VALIDATION.md) |
 | 真实 HCL 验收 | 尚未完成，兼容性保持 `unverified` |
 
 **演示后端只模拟配置状态。真实 HCL、协议与业务连通性必须有独立观测，不能由演示通过推断。**
@@ -77,10 +77,10 @@ flowchart TD
 在 DSH 的 GitHub 插件安装入口使用：
 
 ```text
-https://github.com/lockeorion01-stack/HCL-MCP.git#v0.1.5
+https://github.com/lockeorion01-stack/HCL-MCP.git#v0.1.6
 ```
 
-包名应为 `dsh-hcl-mcp`，版本为 `0.1.5`。首次启用时自动准备托管 Python、登记配置模拟实验并注册 21 个工具。软件实验 profile 和策略需另由本地操作者登记与授权。
+包名应为 `dsh-hcl-mcp`，版本为 `0.1.6`。首次启用时自动准备托管 Python、登记配置模拟实验并注册 21 个工具。软件实验 profile 和策略需另由本地操作者登记与授权。
 旧的 `HCL-MCP.git 0.0.0` 条目应更新到新版本。详情、配置和本地授权方式见 [DSH 安装指南](docs/DSH.md)。
 
 ### 源码与通用 MCP 客户端
@@ -219,7 +219,7 @@ $runtime = pnpm exec hcl-mcp-dsh --prepare | ConvertFrom-Json
 ### 连接验证与自研 Agent
 
 连接后会发现 21 个原始名称以 `hcl_` 开头的工具。客户端可能添加自己的命名空间，调用时以实际发现的名称为准。
-可调用 `hcl_search_commands` 验证离线查询，再用 `hcl_inspect_environment` 核对 Worker 版本为 `0.1.5`。
+可调用 `hcl_search_commands` 验证离线查询，再用 `hcl_inspect_environment` 核对 Worker 版本为 `0.1.6`。
 直接使用 Python 配置连接时，不经过 DSH 启动器的 Worker 版本检查；若仍连到旧 Worker，待已有任务结束后，用同一状态目录的本地 CLI 执行 `stop`，再重连。
 
 自研 Agent 的 MCP Client 需要完成初始化、`tools/list` 工具发现、将工具 schema 转成模型支持的工具定义，以及将模型调用桥接到 `tools/call` 并回传结果。保留工具的输入结构、结构化结果和错误状态。

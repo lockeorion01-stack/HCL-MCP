@@ -2,6 +2,7 @@ import Schema from '@deepseek-ai/schemastery'
 import * as bridge from '@deepseek-ai/dsh-mcp-client'
 import { fileURLToPath } from 'node:url'
 import { normalizeOptions } from './dsh/options.mjs'
+import { connectBridge } from './dsh/connection.mjs'
 
 export const name = 'hcl-mcp'
 export const inject = ['tools']
@@ -22,7 +23,7 @@ export const Config = Schema.object({
 export async function apply(ctx, raw = {}) {
   const config = Config(raw)
   const options = normalizeOptions(config)
-  await bridge.apply(ctx, bridge.Config({
+  await connectBridge(ctx, bridge, bridge.Config({
     serverName: config.serverName,
     transport: 'stdio',
     command: process.execPath,
@@ -35,7 +36,7 @@ export async function apply(ctx, raw = {}) {
     startupTimeoutMs: config.startupTimeoutMs,
     toolCallTimeoutMs: config.toolCallTimeoutMs,
     closeTimeoutMs: 10000,
-    failOnStartupError: true,
+    failOnStartupError: false,
     expandTemplates: false,
     reconnect: {enabled: true, initialDelayMs: 1000, maxDelayMs: 30000, maxAttempts: 5},
   }))

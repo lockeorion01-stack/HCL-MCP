@@ -1,6 +1,6 @@
 # 软件实验任务指南
 
-适用于 **HCL-MCP 0.1.5**，2026-12-03。源码与 DSH 托管环境均可运行软件实验任务，下方示例使用源码专用解释器。当前提供软件任务编排和真实 HCL 环境的只读预检；原生工程启停、真实冷重开和无人值守宿主接管仍未启用。
+适用于 **HCL-MCP 0.1.6**，2026-12-03。源码与 DSH 托管环境均可运行软件实验任务，下方示例使用源码专用解释器。当前提供软件任务编排和真实 HCL 环境的只读预检；原生工程启停、真实冷重开和无人值守宿主接管仍未启用。
 
 ## 代码范围
 
@@ -72,4 +72,4 @@ profile JSON 示例见 `examples/test-runtime.json.example` 和 `examples/hcl-ru
 
 ## MCP
 
-0.1.5 为 21 个工具，在 v0.1.4 的 17 个基础上增加 preview、submit、get、cancel 四个实验入口。所有参数仍嵌套在 `params` 中。profile 登记、authorize、revoke、release 均无 MCP/RPC 写入口。完整字段见 [MCP_API](MCP_API.md)。
+自 0.1.5 起提供 21 个工具，在 v0.1.4 的 17 个基础上增加 preview、submit、get、cancel 四个实验入口。所有参数仍嵌套在 `params` 中。profile 登记、authorize、revoke、release 均无 MCP/RPC 写入口。完整字段见 [MCP_API](MCP_API.md)。
